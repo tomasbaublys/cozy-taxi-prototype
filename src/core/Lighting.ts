@@ -15,7 +15,7 @@ export class Lighting {
     this.sun = new THREE.DirectionalLight(0xffc583, 2.9);
     this.sun.castShadow = true;
     const cam = this.sun.shadow.camera;
-    cam.left = -28; cam.right = 28; cam.top = 28; cam.bottom = -28;
+    cam.left = -24; cam.right = 24; cam.top = 24; cam.bottom = -24;
     cam.near = 1; cam.far = 90;
     this.sun.shadow.mapSize.set(1024, 1024);
     this.sun.shadow.bias = -0.0004;
@@ -26,7 +26,7 @@ export class Lighting {
 
   follow(target: THREE.Vector3): void {
     // Snap to shadow-map texels to avoid shimmering as the camera moves.
-    const texel = 56 / 1024;
+    const texel = 48 / 1024;
     const x = Math.round(target.x / texel) * texel;
     const z = Math.round(target.z / texel) * texel;
     this.sun.target.position.set(x, 0, z);

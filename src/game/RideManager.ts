@@ -19,8 +19,6 @@ const STOP_SPEED = 5 / 3.6;
  * Set above the assist cap (35 km/h), so any assisted approach stops instead of orbiting.
  */
 export const AUTO_BRAKE_SPEED = 45 / 3.6;
-/** Zone of a passenger that is NOT the current guidance target only reacts when this slow. */
-const SIDE_ZONE_SPEED = 15 / 3.6;
 /** Target assist ramps in from this distance (full at ASSIST_FULL): lower top speed, tighter steering. */
 export const ASSIST_START = 15;
 export const ASSIST_FULL = 9;
@@ -28,7 +26,8 @@ const RING_TIME = 0.6;
 const RESPAWN_DELAY = 1.2;
 const DROP_HOLD_TIME = 0.5; // cab held only until the passenger clears the door
 const MIN_PICKUP_DIST = 18;
-const MIN_RIDE_DIST = 40;
+/** Destinations at least this far (m): 15–30 s of driving at the calm base speed. */
+const MIN_RIDE_DIST = 90;
 const FAR = 1e5;
 
 /**
@@ -49,7 +48,10 @@ export class RideManager {
   onPayout: ((payout: Payout, at: THREE.Vector3) => void) | null = null;
   /** Fare-meter upgrade multiplier (fares and tips). */
   fareMult = 1;
-  /** False while guidance points elsewhere (garage): no assist, gentler pickup trigger. */
+  /**
+   * False while the arrow points elsewhere (garage). Only dims the waiting passenger's beacon: if
+   * the player drives to them anyway they still get full assist + auto-brake (never a soft-lock).
+   */
   isGuidanceTarget = true;
   private readonly tracker = new RideTracker();
 
@@ -129,8 +131,7 @@ export class RideManager {
         break;
     }
     this.taxi.brakeHold = this.holdsCab;
-    const seeking =
-      (this.mode === 'Waiting' || this.mode === 'Riding') && this.player.acceptsDriveInput && this.isGuidanceTarget;
+    const seeking = (this.mode === 'Waiting' || this.mode === 'Riding') && this.player.acceptsDriveInput;
     const d = Math.hypot(cab.x - this.target.x, cab.z - this.target.z);
     this.taxi.assist = seeking ? 1 - smoothstep(ASSIST_FULL, ASSIST_START, d) : 0;
     this.pickupBeacon.update(dt, this.mode === 'Waiting' && this.inZone, !this.isGuidanceTarget);
@@ -157,10 +158,9 @@ export class RideManager {
       this.braking = false;
       return false;
     }
-    // Slow enough inside the zone → latch the auto-brake until the ring completes.
-    // Current target: generous auto-brake. Otherwise only a deliberate, slow arrival counts.
-    const brakeBelow = this.isGuidanceTarget ? AUTO_BRAKE_SPEED : SIDE_ZONE_SPEED;
-    if (!this.braking && this.taxi.speed < brakeBelow) this.braking = true;
+    // Slow enough inside the zone → latch the auto-brake until the ring completes. Same for every
+    // waiting passenger and destination, whether or not the arrow currently points here.
+    if (!this.braking && this.taxi.speed < AUTO_BRAKE_SPEED) this.braking = true;
     this.filling = this.braking && this.taxi.speed < STOP_SPEED;
     if (this.filling) this.progress = Math.min(1, this.progress + dt / RING_TIME);
     return this.progress >= 1;

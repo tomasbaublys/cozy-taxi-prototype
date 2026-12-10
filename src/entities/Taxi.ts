@@ -35,7 +35,7 @@ export class Taxi {
   /** 1 while in water (set by the game each step), eased into `wetness`. */
   wet = 0; wetness = 0;
   /** Upgrade multipliers (see game/Upgrades.ts). */
-  readonly perf = { accel: 1, topSpeed: 1, grip: 1, handbrakeGrip: 1, slideToForward: 1 };
+  readonly perf = { accel: 1, topSpeed: 1, grip: 1, handbrakeGrip: 1, slideToForward: 1, naturalSlide: 0.3 };
 
   private pitch = 0;
   private pitchVel = 0;
@@ -45,13 +45,12 @@ export class Taxi {
   private wheelSpin = 0;
   private boostT = 0; private boostK = 0;
 
-  get speed(): number {
-    return Math.hypot(this.velocity.x, this.velocity.z);
-  }
+  get speed(): number { return Math.hypot(this.velocity.x, this.velocity.z); }
 
-  get speedRatio(): number {
-    return clamp(this.speed / TAXI_TUNING.maxSpeed, 0, 1);
-  }
+  get speedRatio(): number { return clamp(this.speed / TAXI_TUNING.maxSpeed, 0, 1); }
+
+  /** Current top speed with upgrades (m/s), before water / boost / assist. */
+  get topSpeed(): number { return TAXI_TUNING.maxSpeed * this.perf.topSpeed; }
 
   /** True when tires should leave marks / kick up dust. */
   get isDrifting(): boolean {
@@ -64,9 +63,7 @@ export class Taxi {
   }
 
   /** Gameplay auto-brake is scrubbing speed (tyres squeal). */
-  get autoBraking(): boolean {
-    return this.brakeHold && !this.parked && this.speed > 2.5;
-  }
+  get autoBraking(): boolean { return this.brakeHold && !this.parked && this.speed > 2.5; }
 
   get boosting(): boolean { return this.boostT > 0; }
 
@@ -91,7 +88,7 @@ export class Taxi {
     const topSpeed = lerp(maxSpeed, T.assistSpeed, a);
     const speedRatio = clamp(Math.abs(this.forwardSpeed) / T.maxSpeed, 0, 1);
     const maxSteer = lerp(T.maxSteerLow, lerp(T.maxSteerHigh, T.assistSteerHigh, a), smoothstep(0, 1, speedRatio));
-    this.steerAngle = damp(this.steerAngle, cmd.steer * maxSteer, T.steerResponse, dt);
+    this.steerAngle = damp(this.steerAngle, cmd.steer * maxSteer, lerp(T.steerResponse, T.steerResponseHigh, speedRatio), dt);
     const targetYawRate =
       ((this.forwardSpeed * Math.tan(this.steerAngle)) / T.wheelBase) * (1 + T.driftYawBoost * this.driftAmount);
     this.yawRate = damp(this.yawRate, targetYawRate, T.yawResponse, dt);
@@ -128,10 +125,12 @@ export class Taxi {
 
     // 4) Lateral traction curve with hysteresis → controlled drift, never ice.
     const slip = Math.abs(vL);
-    const keepDrifting = this.driftAmount > 0.3 && slip > T.driftSlipExit && Math.abs(cmd.steer) > 0.25;
+    const keepDrifting = this.driftAmount > T.driftSustain && slip > T.driftSlipExit && Math.abs(cmd.steer) > 0.25;
     // Sharp turns at speed get a light natural slide; the DRIFT button still gives the big one.
-    const natural = Math.abs(vF) > T.naturalDriftSpeed && Math.abs(cmd.steer) > T.naturalDriftSteer && !this.brakeHold;
-    const wantDrift = cmd.handbrake || slip > T.driftSlipEnter || keepDrifting ? 1 : natural ? T.naturalDriftAmount : 0;
+    const natural = Math.abs(vF) > T.naturalDriftSpeed * this.topSpeed && Math.abs(cmd.steer) > T.naturalDriftSteer && !this.brakeHold;
+    // Full drift only from the DRIFT button (or a big upgraded slide that sustains itself).
+    const slipDrift = slip > T.driftSlipEnter && this.driftAmount > T.driftSustain;
+    const wantDrift = cmd.handbrake || slipDrift || keepDrifting ? 1 : natural ? this.perf.naturalSlide : 0;
     this.driftAmount = damp(this.driftAmount, wantDrift, wantDrift ? 7 : 3, dt);
     const P = this.perf;
     const slideGrip = cmd.handbrake ? T.handbrakeGrip * P.handbrakeGrip : T.driftGrip * P.grip;

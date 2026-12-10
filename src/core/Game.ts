@@ -17,6 +17,7 @@ import { ActionButtons } from '../ui/ActionButtons';
 import { DebugHud } from '../ui/DebugHud';
 import { EnterRing } from '../ui/EnterRing';
 import { Joystick } from '../ui/Joystick';
+import { MuteButton } from '../ui/MuteButton';
 
 const MAX_FRAME_DT = 1 / 20;
 const STEP = 1 / 60;
@@ -72,6 +73,7 @@ export class Game {
     this.buttons = new ActionButtons(container, this.input, this.playerState);
     this.loop = new CoreLoop(this.scene, container, this.taxi, this.playerState, this.arena.colliders);
     this.hud = new DebugHud(container);
+    new MuteButton(container);
     this.input.onFirstInput = () => {
       this.hud.hideHint();
       sfx.unlock();

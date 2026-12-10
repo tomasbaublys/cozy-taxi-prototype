@@ -1,8 +1,9 @@
 /** All driving-feel knobs in one place (units: m, s, rad). */
 export const TAXI_TUNING = {
-  maxSpeed: 21,
+  /** Base (un-upgraded) top speed: calm ~55 km/h cruise; Engine upgrades raise it to ~80 km/h. */
+  maxSpeed: 61 / 3.6, // drag holds the cruise at ~55 km/h
   maxReverse: 8,
-  accel: 30,
+  accel: 19,
   reverseAccel: 18,
   brakeDecel: 48,
   coastDecel: 5,
@@ -17,9 +18,11 @@ export const TAXI_TUNING = {
   maxSteerLow: 0.62,
   maxSteerHigh: 0.26,
   steerResponse: 12,
+  /** Steering follows the wheel more slowly at top speed (thumb errors don't snap into walls). */
+  steerResponseHigh: 6,
   yawResponse: 11,
   // Traction curve: full grip → drift grip as lateral slip builds.
-  grip: 12.5,
+  grip: 14.5, // +16%: base car stays planted, small steering errors recover quickly
   driftGrip: 6.5,
   handbrakeGrip: 1.8,
   driftSlipEnter: 5.2,
@@ -27,12 +30,14 @@ export const TAXI_TUNING = {
   driftYawBoost: 0.25,
   driftScrub: 2.5,
   slideToForward: 0.35,
-  // Natural slide (no button): sharp turns above ~45 km/h get a light drift.
-  naturalDriftSpeed: 45 / 3.6,
-  naturalDriftSteer: 0.75,
-  naturalDriftAmount: 0.6,
-  // Drift-reward boost (strength 0.6..1.2 from game/DriveFx): extra push + top-speed headroom.
-  boostAccel: 18,
+  // Natural slide (no button): only very sharp turns near top speed; amount comes from
+  // perf.naturalSlide (Tires upgrades). Base 0.3 = gentle, below the "drifting" threshold.
+  naturalDriftSpeed: 0.85, // × current top speed
+  naturalDriftSteer: 0.9,
+  /** A drift only sustains itself above this (natural slides never chain into a full drift). */
+  driftSustain: 0.65,
+  // Drift-reward boost (strength 0.5..1 from game/DriveFx): short push, at most +20% top speed.
+  boostAccel: 9,
   boostTopSpeed: 0.2,
   // Gameplay auto-brake (pickup / drop-off / garage): soft, ~0.8 s from 45 km/h.
   holdBrakeBase: 4, // + coast drag ≈ 0.8 s from 45 km/h

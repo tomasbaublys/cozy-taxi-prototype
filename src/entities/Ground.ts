@@ -56,7 +56,7 @@ function makeGrassTexture(extent: number, paint: (p: GroundPainter) => void): TH
  */
 export function buildGround(halfSize: number, roads: readonly RoadDef[], decals: (p: GroundPainter) => void): THREE.Group {
   const group = new THREE.Group();
-  const extent = halfSize * 4;
+  const extent = halfSize * 2 + 60; // map + 30 m of meadow beyond the wall (same texel density)
 
   const ground = new THREE.Mesh(
     new THREE.PlaneGeometry(extent, extent),

@@ -249,3 +249,50 @@ Rides completed, but the cab tended to circle the target instead of driving in. 
   - The scripted Chrome runs above.
   - 60 fps; 49–61k tris per frame with the new effects.
   - The fallback with GLBs blocked ran with no page errors.
+
+### M4.5: Calm base car + speed progression (new-player playtest)
+- **Feedback:** too fast and complicated on mobile; rides were only 5–9 s of driving, with no time to read the arrow.
+- **Speed progression:**
+  - Base cap 53 km/h with acceleration 30 → 19. Drag holds the cruise at about 48 km/h.
+  - The Engine upgrade unlocks speed. Measured cruise speeds by level: 48 → 56 → 64 → 76 km/h. Acceleration scales ×1.2/1.4/1.65. Upgrade cards show the real numbers.
+- **Boost:** strength 0.5–1, so at most +20% top speed, with +9 m/s² of push, for 0.5–0.8 s.
+- **Natural slide:**
+  - Only when the steer command is over 0.9 and speed is above 85% of the current top speed. The amount comes from Tires: 0.30 / 0.42 / 0.55 / 0.68.
+  - The base car's slide stays below the "drifting" threshold (0.5). Measured: 8° slip.
+  - Slip-triggered and self-sustaining drifts now need `driftAmount` above 0.65. That only happens with the DRIFT button, or with max Tires (measured 34° slip).
+- **Steering:** the steer-follow rate drops from 12/s to 6/s at top speed, and the high-speed steer limit is reached at the (lower) base top speed, so small thumb errors don't snap the cab into walls.
+- **Audio:** the engine is about 60% quieter. A 🔊/🔇 HUD button under the cash counter mutes everything (engine and squeal loops included) and is remembered in localStorage. The edge indicator's top margin moved down to clear it.
+- **Ride length:**
+  - A slower car alone wasn't enough. On the 110 m map, a near-optimal bot needed only 7.6–10.6 s per ride even to far spots.
+  - So the map grew from ±55 m to ±80 m: the town core is unchanged, with countryside around it.
+  - Four corner stops were added (Mill, Farm, Orchard, Chapel), each with a cottage landmark, and two hen flocks.
+  - Destinations are at least 90 m away (was 40).
+  - Fare per metre went 0.5 → 0.35, so cash per minute stays similar.
+  - The tip target speed went 12 → 8.5 m/s, otherwise "Speedy!" is unreachable at 48 km/h.
+  - Ground texel density is kept: the plane is the map plus 30 m, instead of 4×HALF.
+- **Budget:**
+  - The bigger map tripled the groves (367 trees and bushes). Outer groves are thinned by 30% (now 278), and the shadow frustum went ±28 → ±24 m (it still covers the frame).
+  - Measured 51–62k tris per frame over 13 town and countryside views, 79–98 draw calls, 60 fps.
+- **Verification:**
+  - Autopilot bot (Playwright overriding `Input.update` to point the stick at the target, with a crude wall detour): 4–7 rides per run, 10.2–19.2 s of driving each (median about 15 s).
+  - The bot drives straight at the target without slowing for turns, so human rides should land at about 15–25 s.
+  - Pickup and drop-off assist and auto-brake completed every ride. Every pickup was reached (6–19 s).
+  - `tsc --noEmit` and `vite build` pass. The fallback with GLBs blocked ran with no page errors.
+
+### M4.6: Pickup soft-lock fix + 55 km/h tuning
+- **Bug (found by the user's touch-emulation bot):**
+  - After a drop-off with an affordable upgrade, the arrow guides to the garage, so the waiting passenger was not the "guidance target". Their zone then only reacted below 15 km/h, with no assist.
+  - Driving to them at 30–40 km/h circled inside the ring for over 70 s without a pickup.
+  - **Fix:** a waiting passenger (and the destination) always gets the full assist and the 45 km/h auto-brake trigger. `isGuidanceTarget` now only dims their beacon. The `SIDE_ZONE_SPEED` special case is gone.
+- **Regression test:** first automated test in the repo. `tests/pickup-while-garage-guided.test.ts` uses Vitest (`npm test`), and `tsconfig` now includes `tests/`.
+  - It runs the real `Taxi` + `RideManager` + `Passenger` headlessly at 60 Hz with a steer-at-target driver: garage guided, arriving from 35 m at 30, 40 and 55 km/h, plus a control case where the passenger is the guidance target.
+  - It failed 3 of 4 before the fix (stuck in `Waiting` for the full 30 s) and passes 4 of 4 after (pickup within 8 s).
+- **Tuning:**
+  - Base cap 61 km/h; drag holds the cruise at about 54 km/h.
+  - The Engine top-speed multipliers are 1 / 1.13 / 1.27 / 1.46. Measured cruise: 54 → 61 → 70 → 80 km/h, and the upgrade cards show these.
+  - Base grip 12.5 → 14.5 (+16%). A sharp turn at top speed on the base car is now 7° of slip.
+  - DRIFT and Tires still give big slides.
+- **Verification:**
+  - The Playwright autopilot (straight-line, so optimistic) completed 8 rides of 9.6–13.5 s driving each, and every pickup, including ones made while the garage was guided.
+  - Scaled from the user's 14–24 s at 48 km/h, human rides should be about 12–21 s.
+  - `tsc` and `vite build` pass. The fallback with GLBs blocked ran with no errors.

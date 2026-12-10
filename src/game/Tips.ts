@@ -2,8 +2,8 @@ import type { Taxi } from '../entities/Taxi';
 
 /** Impacts harder than this (m/s into a wall) count as crashes. */
 const HARD_IMPACT = 5;
-/** Expected average speed for the "on time" baseline (≈43 km/h) + fixed slack. */
-const TARGET_SPEED = 12;
+/** Expected average speed for the "on time" baseline (≈31 km/h for the 50 km/h base car) + slack. */
+const TARGET_SPEED = 8.5;
 const TARGET_SLACK = 4;
 
 export interface Payout {

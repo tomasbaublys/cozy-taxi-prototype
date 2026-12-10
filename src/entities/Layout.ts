@@ -8,7 +8,8 @@ import { FIRST_SPOT, SPOTS } from '../game/RideSpots';
  * Cosy-town layout as plain data, independent of whether the art loads. Only buildings, the
  * garage and the perimeter are solid; plants, fences and water are drive-through.
  */
-export const HALF = 55;
+/** Map half-size: the town sits in the middle, countryside stops out near the corners. */
+export const HALF = 80;
 
 export interface RoadDef {
   /** Center line start / end (axis-aligned). */
@@ -69,6 +70,8 @@ export const HEN_FLOCKS = [
   { x: 0.4, z: 4.8, r: 1.2, n: 3 }, // right in its path: the first drive scatters them
   { x: -4.5, z: 20.5, r: 2.2, n: 3 },
   { x: -15, z: 40, r: 2.5, n: 3 },
+  { x: -58, z: 62, r: 2.5, n: 3 }, // by the farm stop
+  { x: 58, z: -58, r: 2, n: 2 }, // by the mill stop
 ];
 
 export interface Ellipse { x: number; z: number; rx: number; rz: number }
@@ -158,6 +161,8 @@ export function plantGroves(blocked: readonly AABB[]): Plant[] {
       const k = r();
       const mask = Math.sin(x * 0.13 + 1.3) * Math.sin(z * 0.11 + 0.4) + 0.6 * Math.sin((x - z) * 0.07 + 2.1);
       if (mask < -0.35) continue;
+      // Countryside (outside the old town square) is a little sparser: open meadows, tri budget.
+      if (Math.max(Math.abs(x), Math.abs(z)) > 52 && k > 0.7) continue;
       const name = k < 0.36 ? 'Tree_Round' : k < 0.64 ? 'Tree_Pine' : k < 0.84 ? 'Tree_Oval' : 'Bush';
       const s = name === 'Bush' ? 0.9 + r() * 0.35 : 0.8 + r() * 0.55;
       const half = (PLANT_HALF[name] ?? 0.7) * s;
@@ -172,7 +177,7 @@ export function plantGroves(blocked: readonly AABB[]): Plant[] {
 export function flowerPatches(blocked: readonly AABB[]): Item[] {
   const r = rng(23);
   const out: Item[] = [];
-  for (let n = 0; n < 22; n++) {
+  for (let n = 0; n < Math.round(22 * (HALF / 55) ** 2); n++) {
     const cx = (r() - 0.5) * (HALF * 2 - 8);
     const cz = (r() - 0.5) * (HALF * 2 - 8);
     if (ROAD_RECTS.some((b) => distToBox(cx, cz, b) < 2.5) || blocked.some((b) => distToBox(cx, cz, b) < 1.5)) continue;

@@ -22,18 +22,20 @@ export interface UpgradeDef {
  */
 export const UPGRADES: readonly UpgradeDef[] = [
   { id: 'engine', name: 'Engine', icon: '⚡', prices: [60, 80, 120],
-    blurb: ['+15% punch, +8% top speed', '+30% punch, +16% top speed', '+50% punch, +25% top speed'] },
+    blurb: ['Top speed ~61 km/h, more punch', 'Top speed ~70 km/h', 'Top speed ~80 km/h, max punch'] },
   { id: 'tires', name: 'Tires', icon: '🛞', prices: [60, 80, 120],
-    blurb: ['More grip, smoother drifts', 'Even more grip, drifts keep speed', 'Max grip, pro drifts'] },
+    blurb: ['More grip, livelier slides', 'Drifts keep speed, bigger slides', 'Max grip, pro drifts'] },
   { id: 'meter', name: 'Fare Meter', icon: '💰', prices: [60, 90, 130],
     blurb: ['+15% fares & tips', '+30% fares & tips', '+50% fares & tips'] },
 ];
 
-const ENGINE_ACCEL = [1, 1.15, 1.3, 1.5];
-const ENGINE_TOP = [1, 1.08, 1.16, 1.25];
+// Base car is calm (~55 km/h cruise); Engine unlocks speed (measured cruise): 54 → 61 → 70 → 80 km/h.
+const ENGINE_ACCEL = [1, 1.2, 1.4, 1.65];
+const ENGINE_TOP = [1, 1.13, 1.27, 1.46];
 const TIRE_GRIP = [1, 1.12, 1.24, 1.36];
 const TIRE_HANDBRAKE_GRIP = [1, 1.25, 1.5, 1.75]; // drift stays controllable
 const TIRE_SLIDE_FORWARD = [1, 1.5, 2, 2.5]; // drifts keep momentum
+const TIRE_NATURAL_SLIDE = [0.3, 0.42, 0.55, 0.68]; // sharp-turn slide without the button
 const METER_MULT = [1, 1.15, 1.3, 1.5];
 const SIGN_GLOW = [0.6, 1.2, 1.9, 2.8];
 const TIRE_WIDTH = [1, 1.15, 1.3, 1.45];
@@ -53,6 +55,7 @@ export function applyUpgrades(taxi: Taxi, levels: Levels): void {
   p.grip = at(TIRE_GRIP, levels.tires);
   p.handbrakeGrip = at(TIRE_HANDBRAKE_GRIP, levels.tires);
   p.slideToForward = at(TIRE_SLIDE_FORWARD, levels.tires);
+  p.naturalSlide = at(TIRE_NATURAL_SLIDE, levels.tires);
   applyVisuals(taxi.rig, levels);
 }
 

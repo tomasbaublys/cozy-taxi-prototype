@@ -12,6 +12,13 @@ export const SPOTS: readonly Spot[] = [
   { name: 'Market', x: 31, z: 22 },
   { name: 'Library', x: 8, z: 46 },
   { name: 'Harbour', x: -40, z: -24 },
+  { name: 'Meadow', x: 44, z: -44 },
+  { name: 'Pond Lane', x: -44, z: 44 },
+  // Countryside stops near the corners: town ↔ country rides are 15–30 s at the calm base speed.
+  { name: 'Mill', x: 66, z: -66 },
+  { name: 'Farm', x: -66, z: 66 },
+  { name: 'Orchard', x: 66, z: 66 },
+  { name: 'Chapel', x: -66, z: -66 },
 ];
 
 /**
@@ -21,7 +28,8 @@ export const SPOTS: readonly Spot[] = [
 export const FIRST_SPOT: Spot = { name: 'Corner', x: -3, z: 10 };
 
 export const FARE_BASE = 8;
-export const FARE_PER_METRE = 0.5;
+/** Rides got longer (far corners): per-metre rate lowered so the upgrade pace stays the same. */
+export const FARE_PER_METRE = 0.35;
 
 /** Base + distance-based fare (straight-line pickup → destination), whole dollars. */
 export function fareFor(a: Spot, b: Spot): number {

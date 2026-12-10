@@ -38,6 +38,11 @@ const BLOCKS: BlockDef[] = [
   { x: -30, z: 32, w: 6, d: 6, h: 1.2, color: 3, kind: 'shop' },
   { x: 34, z: 34, w: 5, d: 5, h: 1.0, color: 4, kind: 'shop' },
   { x: -36, z: -36, w: 7, d: 4, h: 1.0, color: 5, kind: 'row' },
+  // Countryside landmarks beside the corner stops.
+  { x: -57, z: 72, w: 3, d: 3, h: 1.0, color: 2, kind: 'house' },
+  { x: 72, z: -57, w: 3, d: 3, h: 1.0, color: 5, kind: 'house' },
+  { x: 57, z: 72, w: 3, d: 3, h: 1.0, color: 1, kind: 'house' },
+  { x: -72, z: -57, w: 3, d: 3, h: 1.0, color: 3, kind: 'house' },
   // Cottage in the opening frame (inside the start garden).
   { x: START_COTTAGE.x, z: START_COTTAGE.z, w: 3, d: 3, h: 1.0, color: 0, kind: 'house' },
 ];

@@ -50,14 +50,14 @@ export class DriveFx {
     this.drift(dt, driving, w, h);
     if (taxi.boosting) this.sparks(dt);
 
-    // Wind streaks from ~50 km/h, stronger while boosting.
-    const wind = driving ? Math.max(smoothstep(50, 72, kmh), taxi.boosting ? 0.8 : 0) : 0;
+    // Wind streaks near the car's current top speed (base car included), stronger while boosting.
+    const wind = driving ? Math.max(smoothstep(0.8, 1, taxi.speed / taxi.topSpeed) * smoothstep(40, 50, kmh), taxi.boosting ? 0.8 : 0) : 0;
     this.lines.update(dt, taxi.position, taxi.velocity, wind);
 
-    // Engine hum: idle ~48 Hz → ~140 Hz at top speed, a little higher on throttle / boost.
-    const ratio = clamp(taxi.speed / 21, 0, 1.3);
-    const pitch = 48 + ratio * 92 + Math.max(0, taxi.throttle) * 10 + (taxi.boosting ? 18 : 0);
-    const engine = driving ? 0.035 + ratio * 0.03 : 0;
+    // Engine hum (quiet): idle ~48 Hz → ~125 Hz at 80 km/h, a little higher on throttle / boost.
+    const ratio = clamp(taxi.speed / 22, 0, 1.3);
+    const pitch = 48 + ratio * 78 + Math.max(0, taxi.throttle) * 8 + (taxi.boosting ? 14 : 0);
+    const engine = driving ? 0.014 + ratio * 0.014 : 0;
     const skid = taxi.isSkidding && taxi.wetness < 0.5 ? clamp(taxi.speed / 12, 0.3, 1) : 0;
     sfx.loops(engine, pitch, skid * (taxi.autoBraking ? 0.05 : 0.07));
 
@@ -85,7 +85,7 @@ export class DriveFx {
     if (t < DRIFT_MIN || !driving) return;
     // Reward: 0.6 s at strength 0.6, up to ~0.9 s at 1.2 for long drifts.
     const k = (Math.min(t, DRIFT_MAX) - DRIFT_MIN) / (DRIFT_MAX - DRIFT_MIN);
-    taxi.boost(0.6 + 0.6 * k, 0.6 + 0.3 * k);
+    taxi.boost(0.5 + 0.5 * k, 0.5 + 0.3 * k); // ≤ +20% top speed for under a second
     this.rig.punch(0.5 + 0.5 * k);
     sfx.play('boost', 0.7 + 0.5 * k);
     this.p.copy(taxi.position).setY(2.4).project(this.rig.camera);

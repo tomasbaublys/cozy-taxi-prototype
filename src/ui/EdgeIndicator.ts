@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 
 const MARGIN_X = 0.86;
-const MARGIN_TOP = 0.74; // stays below the cash HUD
+const MARGIN_TOP = 0.66; // stays below the cash HUD + mute button
 const MARGIN_BOTTOM = 0.84;
 /** Bottom-right holds the EXIT / DRIFT buttons: pinned above them there (NDC). */
 const BUTTONS_X = 0.5;
