@@ -7,6 +7,7 @@ export class Beacon {
   private readonly pillar: THREE.Mesh | null;
   private t = 0;
   private glow = 0;
+  private dimK = 0;
 
   constructor(color: number, radius: number, withPillar: boolean) {
     this.ringMat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.55, depthWrite: false });
@@ -45,11 +46,13 @@ export class Beacon {
   }
 
   /** `active` = the cab is inside the zone (brightens). */
-  update(dt: number, active: boolean): void {
+  /** `dim` = visible but not the current guidance target. */
+  update(dt: number, active: boolean, dim = false): void {
     if (!this.root.visible) return;
     this.t += dt;
     this.glow += ((active ? 1 : 0) - this.glow) * (1 - Math.exp(-8 * dt));
-    this.ringMat.opacity = 0.45 + 0.4 * this.glow + Math.sin(this.t * 4) * 0.08;
+    this.dimK += ((dim ? 1 : 0) - this.dimK) * (1 - Math.exp(-5 * dt));
+    this.ringMat.opacity = (0.45 + 0.4 * this.glow + Math.sin(this.t * 4) * 0.08) * (1 - 0.55 * this.dimK);
     const s = 1 + Math.sin(this.t * 3) * 0.025 * (1 - this.glow);
     this.root.scale.set(s, 1, s);
     if (this.pillar) this.pillar.rotation.y = this.t * 0.6;

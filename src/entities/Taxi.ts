@@ -69,6 +69,8 @@ export class Taxi {
   /** 0..1 target assist requested by gameplay; eased internally so it never jerks. */
   assist = 0;
   private assistSmoothed = 0;
+  /** Upgrade multipliers (see game/Upgrades.ts). */
+  readonly perf = { accel: 1, topSpeed: 1, grip: 1, handbrakeGrip: 1, slideToForward: 1 };
 
   private pitch = 0;
   private pitchVel = 0;
@@ -86,6 +88,10 @@ export class Taxi {
   }
 
   /** True when tires should leave marks / kick up dust. */
+  get isDrifting(): boolean {
+    return this.driftAmount > 0.5 && this.speed > 6;
+  }
+
   get isSkidding(): boolean {
     return (this.driftAmount > 0.4 && this.speed > 4) || (this.throttle > 0.8 && this.longAccel > 18 && this.forwardSpeed < 7);
   }
@@ -98,7 +104,8 @@ export class Taxi {
     // 1) Steering: speed-sensitive max angle, kinematic yaw rate, drift adds extra rotation.
     this.assistSmoothed = damp(this.assistSmoothed, this.assist, 4, dt);
     const a = this.assistSmoothed;
-    const topSpeed = lerp(T.maxSpeed, T.assistSpeed, a);
+    const maxSpeed = T.maxSpeed * this.perf.topSpeed;
+    const topSpeed = lerp(maxSpeed, T.assistSpeed, a);
     const speedRatio = clamp(Math.abs(this.forwardSpeed) / T.maxSpeed, 0, 1);
     const maxSteer = lerp(T.maxSteerLow, lerp(T.maxSteerHigh, T.assistSteerHigh, a), smoothstep(0, 1, speedRatio));
     this.steerAngle = damp(this.steerAngle, cmd.steer * maxSteer, T.steerResponse, dt);
@@ -116,7 +123,7 @@ export class Taxi {
     const t = cmd.throttle;
     if (t > 0) {
       if (vF < -0.3) vF = Math.min(vF + T.brakeDecel * t * dt, 0);
-      else vF += T.accel * t * accelCurve(vF / topSpeed) * dt;
+      else vF += T.accel * this.perf.accel * t * accelCurve(vF / topSpeed) * dt;
     } else if (t < 0) {
       if (vF > 0.3) vF = Math.max(vF + T.brakeDecel * t * dt, 0);
       else vF += T.reverseAccel * t * accelCurve(-vF / T.maxReverse) * dt;
@@ -134,14 +141,15 @@ export class Taxi {
     const keepDrifting = this.driftAmount > 0.3 && slip > T.driftSlipExit && Math.abs(cmd.steer) > 0.25;
     const wantDrift = cmd.handbrake || slip > T.driftSlipEnter || keepDrifting ? 1 : 0;
     this.driftAmount = damp(this.driftAmount, wantDrift, wantDrift ? 7 : 3, dt);
-    const slideGrip = cmd.handbrake ? T.handbrakeGrip : T.driftGrip;
-    const grip = lerp(T.grip, slideGrip, this.driftAmount);
+    const P = this.perf;
+    const slideGrip = cmd.handbrake ? T.handbrakeGrip * P.handbrakeGrip : T.driftGrip * P.grip;
+    const grip = lerp(T.grip * P.grip, slideGrip, this.driftAmount);
     const vLAfter = vL * Math.exp(-grip * dt);
     // Arcade trick: part of the scrubbed sideways speed is fed back forward so drifts keep momentum.
-    if (vF > 1) vF += (Math.abs(vL) - Math.abs(vLAfter)) * T.slideToForward * this.driftAmount;
+    if (vF > 1) vF += (Math.abs(vL) - Math.abs(vLAfter)) * T.slideToForward * P.slideToForward * this.driftAmount;
     vL = vLAfter;
     vF = moveToward(vF, 0, T.driftScrub * this.driftAmount * dt);
-    vF = clamp(vF, -T.maxReverse, T.maxSpeed);
+    vF = clamp(vF, -T.maxReverse, maxSpeed);
 
     // 5) Integrate.
     this.velocity.copy(this.forward).multiplyScalar(vF).addScaledVector(this.right, vL);

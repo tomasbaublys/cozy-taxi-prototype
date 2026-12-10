@@ -12,8 +12,8 @@ export class EdgeIndicator {
   private readonly p = new THREE.Vector3();
   private visible = false;
 
-  constructor(parent: HTMLElement) {
-    this.el.className = 'edge-ind';
+  constructor(parent: HTMLElement, extraClass = '') {
+    this.el.className = `edge-ind ${extraClass}`;
     this.arrow.className = 'edge-arrow';
     this.icon.className = 'edge-icon';
     this.el.append(this.arrow, this.icon);

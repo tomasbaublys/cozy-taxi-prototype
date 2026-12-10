@@ -68,3 +68,32 @@ Rides completed, but the cab tended to circle the target instead of driving in. 
 - **Auto-brake threshold 12 → 45 km/h:** this one was found by the simulation, not the playtest. With the assist holding the cab at 35 km/h, a player holding the stick at the target never dropped below 12 km/h, so the cab never stopped. Entering the active zone below 45 km/h now always brakes to a stop. Head-on, tangential and overshooting approaches all pick up in about 2.3 s.
 - **Reverse is reserved:** widening the reverse angle (previous fix) made the cab drive about 30 m backwards at 28 km/h. The reverse angle is back to 146°. The cab only reverses if it was nearly stopped when the stick swung straight back, and then for at most 1 s at half throttle (about 4 m). Otherwise, stick-back means a forward U-turn, braking first above 29 km/h. The wall-escape three-point turn is kept.
 - **Destination pillar** is thinner and more transparent, so it no longer covers the cab or the zone.
+
+### M3b: Tips, garage and upgrades
+- **Tips reward how you drove:**
+  - Delivering faster than a target time (4 s + distance at 43 km/h) earns "Speedy!".
+  - Zero hard impacts (over 5 m/s, counted at most once per 0.5 s scrape) earns "Smooth!".
+  - At least 1.2 s of drifting earns "Stylish!".
+  - The ride clock only runs while someone is driving, so getting out mid-ride isn't punished.
+  - On a typical $31 ride, tips range from $0 (slow and bumpy) to about $10 (fast, clean and drifting). The passenger does a happy hop or a grumpy shrug, and a banner shows the breakdown.
+- **Economy pacing:** the first upgrade costs $60. Two rides earn about $80, so the first purchase lands after two rides. Later levels cost $140/$260 (Engine, Tires) and $170/$300 (Meter).
+- **Upgrades you can feel and see:**
+  - Engine: 0–50 km/h drops from 0.72 s to 0.42 s and top speed rises from 69 to 88 km/h. A spoiler grows with each level, plus a hood scoop at max.
+  - Tires: more grip, a steadier handbrake drift, and drifts that keep more of their speed. The wheels get wider, with gold hubs at max.
+  - Fare Meter: up to ×1.5 fares and tips, and the roof sign glows brighter.
+- **The garage can't trap you:**
+  - The route arrow points to the garage only when you can afford an upgrade and nobody is aboard.
+  - On a guided approach, the cab auto-brakes on the pad, like a pickup.
+  - When the panel opens, the cab is held for at most 1.2 s, or until you release the stick. Driving away or tapping ✕ closes it.
+  - It reopens only after you leave the pad. Only the panel itself takes touches; the rest of the screen still controls the stick.
+  - A headless run checked: a guided approach with the stick held opens in about 1 s, and keeping the stick held drives away and closes the panel in about 1.3 s.
+- **Saving:** cash and upgrade levels go to localStorage, wrapped in try/catch. Corrupt or blocked storage starts a fresh game. Long-pressing the cash counter for 1.5 s resets progress for testing.
+- **Refactor:** the ride, garage and economy wiring moved into `CoreLoop`, keeping `Game.ts` under the 250-line limit.
+
+### M3b playtest fixes
+- **Cheaper levels 2–3:** prices are now $60/80/120 (Engine, Tires) and $60/90/130 (Meter), $800 in total. One upgrade maxes in about 6 rides, so a 10–15 minute session can max one or two.
+- **Tips matter more:** speed is worth up to 25% of the fare ("Speedy!!" for finishing within 70% of the target time), smooth driving 10%, and drifting up to 15% (full bonus at 4 s). The maximum is 50% of the fare. In the headless check: very fast with 4 s of drifting tipped 48%, fast with some drifting 32%, average and clean 16%.
+- **Passengers come first:** the garage is the main arrow target only right after a drop-off, while an upgrade is affordable, until the next pickup or a garage visit. Otherwise an affordable garage shows only as a small 🔧 badge at the screen edge.
+- **Accidental pickup fixed:** driving toward the garage through a waiting passenger's zone picked them up. Now only the current target's zone gets the generous auto-brake (below 45 km/h) and the target assist. Any other zone reacts only below 15 km/h. Headless check: driving through that zone at 35 km/h doesn't pick up, arriving at 12 km/h does, and the current target still picks up at 35 km/h.
+- **Waiting passenger's ring is always visible,** dimmed to about 45% when it isn't the current target.
+- **Garage pad was hard to hit** (the cab clipped the edge and drove past, 3 tries). It now shares the passenger targets' 6 m zone, assist and auto-brake through shared constants, so all targets behave the same. The SHOP sign is 1.5× bigger and sits on a taller post (6.8 m), so it's visible from the road.

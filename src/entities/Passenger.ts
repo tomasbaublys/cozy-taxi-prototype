@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import { clamp, smoothstep } from '../core/MathUtils';
 
 type Anim = 'hidden' | 'waiting' | 'walking';
+export type Reaction = 'happy' | 'grumpy' | null;
+const REACT_TIME = 0.8;
 
 const mat = (color: number, extra: Partial<THREE.MeshStandardMaterialParameters> = {}): THREE.MeshStandardMaterial =>
   new THREE.MeshStandardMaterial({ color, roughness: 0.8, flatShading: true, ...extra });
@@ -30,6 +32,8 @@ export class Passenger {
   private walkDur = 1;
   private growAtStart = false;
   private shrinkAtEnd = false;
+  private reaction: Reaction = null;
+  private reactT = 0;
   private readonly from = new THREE.Vector3();
   private readonly to = new THREE.Vector3();
 
@@ -75,7 +79,13 @@ export class Passenger {
     this.t = 0;
   }
 
-  walk(from: THREE.Vector3, to: THREE.Vector3, speed: number, growAtStart: boolean, shrinkAtEnd: boolean): void {
+  /** Optional `reaction` plays at the start point (happy jump / grumpy shrug) before walking. */
+  walk(
+    from: THREE.Vector3, to: THREE.Vector3, speed: number, growAtStart: boolean, shrinkAtEnd: boolean,
+    reaction: Reaction = null,
+  ): void {
+    this.reaction = reaction;
+    this.reactT = reaction ? REACT_TIME : 0;
     this.from.set(from.x, 0, from.z);
     this.to.set(to.x, 0, to.z);
     this.walkDur = Math.max(0.35, this.from.distanceTo(this.to) / speed);
@@ -107,7 +117,24 @@ export class Passenger {
       this.pin.visible = true;
       this.pin.position.y = 2.7 + Math.sin(this.t * 3) * 0.15;
       this.pin.rotation.y = this.t * 2;
+    } else if (this.reactT > 0) {
+      this.reactT -= dt;
+      const k = 1 - this.reactT / REACT_TIME;
+      this.position.copy(this.from);
+      this.pin.visible = false;
+      if (this.growAtStart) scale = 0.25 + 0.75 * smoothstep(0, 0.3, k);
+      if (this.reaction === 'happy') {
+        // Two little hops with the arm thrown up.
+        bob = Math.abs(Math.sin(k * Math.PI * 2)) * 0.45;
+        this.arm.rotation.set(0, 0, -2.8 + Math.sin(this.t * 16) * 0.3);
+      } else {
+        // Grumpy shrug: arm out, body sags, head shakes via body yaw wobble.
+        this.arm.rotation.set(0, 0, -0.9);
+        bob = -Math.sin(k * Math.PI) * 0.12;
+        this.body.rotation.y = Math.sin(this.t * 14) * 0.25 * (1 - k);
+      }
     } else {
+      this.body.rotation.y = 0;
       this.walkT = Math.min(this.walkT + dt, this.walkDur);
       const k = this.walkT / this.walkDur;
       this.position.lerpVectors(this.from, this.to, k);

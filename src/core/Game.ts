@@ -5,18 +5,12 @@ import { Input } from './Input';
 import { Lighting } from './Lighting';
 import { sfx } from './Sfx';
 import { buildArena, type Arena } from '../entities/Arena';
-import { Beacon } from '../entities/Beacon';
 import { Dust } from '../entities/Dust';
-import { Passenger } from '../entities/Passenger';
-import { RouteArrow } from '../entities/RouteArrow';
 import { Player } from '../entities/Player';
 import { SkidMarks } from '../entities/SkidMarks';
 import { Taxi } from '../entities/Taxi';
+import { CoreLoop } from '../game/CoreLoop';
 import { PlayerState } from '../game/PlayerState';
-import { RideManager, ZONE_RADIUS } from '../game/RideManager';
-import { CashHud } from '../ui/CashHud';
-import { EdgeIndicator } from '../ui/EdgeIndicator';
-import { ProgressRing } from '../ui/ProgressRing';
 import { ActionButtons } from '../ui/ActionButtons';
 import { DebugHud } from '../ui/DebugHud';
 import { EnterRing } from '../ui/EnterRing';
@@ -38,15 +32,7 @@ export class Game {
   private readonly taxi = new Taxi();
   private readonly player = new Player();
   private readonly playerState: PlayerState;
-  private readonly passenger = new Passenger();
-  private readonly pickupBeacon = new Beacon(0xff6b5a, ZONE_RADIUS, false);
-  private readonly destBeacon = new Beacon(0x4fd1b5, ZONE_RADIUS, true);
-  private readonly routeArrow = new RouteArrow();
-  private readonly ride: RideManager;
-  private readonly rideRing: ProgressRing;
-  private readonly cash: CashHud;
-  private readonly edge: EdgeIndicator;
-  private readonly ringPos = new THREE.Vector3();
+  private readonly loop: CoreLoop;
   private readonly skids = new SkidMarks();
   private readonly dust = new Dust();
   private readonly joystick: Joystick;
@@ -73,18 +59,12 @@ export class Game {
     this.lighting = new Lighting(this.scene);
     this.arena = buildArena();
     this.playerState = new PlayerState(this.player, this.taxi, this.arena.colliders);
-    this.ride = new RideManager(
-      this.passenger, this.taxi, this.playerState, this.arena.colliders, this.pickupBeacon, this.destBeacon,
-    );
 
     this.input = new Input(container);
     this.joystick = new Joystick(container, this.input);
     this.enterRing = new EnterRing(container, this.playerState);
     this.buttons = new ActionButtons(container, this.input, this.playerState);
-    this.rideRing = new ProgressRing(container);
-    this.cash = new CashHud(container);
-    this.edge = new EdgeIndicator(container);
-    this.ride.onFare = (amount, at) => this.cash.add(amount, at, this.cameraRig.camera, this.viewW, this.viewH);
+    this.loop = new CoreLoop(this.scene, container, this.taxi, this.playerState, this.arena.colliders);
     this.hud = new DebugHud(container);
     this.input.onFirstInput = () => {
       this.hud.hideHint();
@@ -95,7 +75,6 @@ export class Game {
     this.scene.add(
       this.arena.group, this.taxi.rig.root, this.player.root,
       this.skids.mesh, this.dust.mesh, this.enterRing.marker,
-      this.passenger.root, this.pickupBeacon.root, this.destBeacon.root, this.routeArrow.root,
     );
 
     // Start on foot ~4.5 m below the driver door (screen-up = +Z, door on the cab's +X side),
@@ -153,10 +132,10 @@ export class Game {
       const s = this.input.state;
       const move = this.cameraRig.screenToWorld(s.x, s.y);
       this.playerState.update(h, move.x, move.z, action);
-      this.ride.update(h);
+      this.loop.step(h, s.magnitude);
 
-      // Cab is held (no throttle) while a passenger climbs in or out.
-      const cmd = this.playerState.acceptsDriveInput && !this.ride.holdsCab
+      // Cab is held (no throttle) while a passenger climbs in/out or an auto-brake runs.
+      const cmd = this.playerState.acceptsDriveInput && !this.loop.holdsCab
         ? this.drive.update(s, {
             yaw: this.taxi.yaw,
             forwardSpeed: this.taxi.forwardSpeed,
@@ -176,27 +155,10 @@ export class Game {
     this.joystick.update();
     this.enterRing.update(dt, this.cameraRig.camera, this.viewW, this.viewH);
     this.buttons.update();
-    this.updateRideUi(dt, driving);
+    this.loop.render(dt, this.cameraRig.camera, this.viewW, this.viewH, driving);
     this.hud.update(dt, focus.speed, this.taxi.driftAmount, this.input.state.source, this.playerState.mode);
     this.renderer.render(this.scene, this.cameraRig.camera);
   };
-
-  private updateRideUi(dt: number, driving: boolean): void {
-    const ride = this.ride;
-    const cam = this.cameraRig.camera;
-    this.routeArrow.update(dt, this.taxi.position, ride.hasTarget ? ride.target : null, cam, driving);
-    const pickup = ride.mode === 'Waiting';
-    const variant = pickup ? 'pickup' : 'dropoff';
-    this.edge.update(
-      driving && ride.hasTarget && this.routeArrow.targetOffScreen, ride.target, pickup ? '🙋' : '🏁', variant,
-      cam, this.viewW, this.viewH,
-    );
-    this.rideRing.update(
-      ride.ringVisible, ride.progress, !ride.filling, pickup ? '🙋' : '🏁', variant,
-      ride.ringAnchor(this.ringPos), cam, this.viewW, this.viewH,
-    );
-    this.cash.update(dt);
-  }
 
   private updateEffects(dt: number): void {
     const taxi = this.taxi;

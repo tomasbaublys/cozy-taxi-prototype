@@ -8,8 +8,14 @@ export interface TaxiRig {
   body: THREE.Group;
   /** Front wheel steering pivots (rotate Y). */
   frontPivots: THREE.Group[];
-  /** All wheel meshes (rotate X to spin). */
+  /** All wheel meshes (rotate X to spin, scale X = tire width). */
   wheels: THREE.Mesh[];
+  /** Upgrade cosmetics. */
+  spoiler: THREE.Group;
+  scoop: THREE.Mesh;
+  sign: THREE.Mesh;
+  signMaterial: THREE.MeshStandardMaterial;
+  hubMaterial: THREE.MeshStandardMaterial;
 }
 
 const BODY_PIVOT_Y = 0.45;
@@ -50,7 +56,25 @@ export function buildTaxiMesh(): TaxiRig {
   body.add(box(1.56, 0.5, 1.75, glass, 0, 1.15, -0.35));
   body.add(box(1.62, 0.1, 1.85, yellow, 0, 1.44, -0.35));
   // Roof "TAXI" light.
-  body.add(box(0.72, 0.24, 0.34, sign, 0, 1.6, -0.3));
+  const signMesh = box(0.72, 0.24, 0.34, sign, 0, 1.6, -0.3);
+  body.add(signMesh);
+  // Engine upgrade: rear spoiler (scaled per level) + hood scoop at max.
+  const spoiler = new THREE.Group();
+  spoiler.position.set(0, 1.0 - BODY_PIVOT_Y, -1.72);
+  const wing = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.08, 0.4), dark);
+  wing.position.y = 0.3;
+  wing.castShadow = true;
+  for (const x of [0.6, -0.6]) {
+    const strut = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.3, 0.12), dark);
+    strut.position.set(x, 0.15, 0);
+    spoiler.add(strut);
+  }
+  spoiler.add(wing);
+  spoiler.visible = false;
+  body.add(spoiler);
+  const scoop = box(0.6, 0.16, 0.5, dark, 0, 0.98, 0.95);
+  scoop.visible = false;
+  body.add(scoop);
   // Bumpers.
   body.add(box(1.9, 0.22, 0.2, dark, 0, 0.42, 1.95));
   body.add(box(1.9, 0.22, 0.2, dark, 0, 0.42, -1.85));
@@ -89,5 +113,5 @@ export function buildTaxiMesh(): TaxiRig {
     if (front) frontPivots.push(pivot);
   }
 
-  return { root, body, frontPivots, wheels };
+  return { root, body, frontPivots, wheels, spoiler, scoop, sign: signMesh, signMaterial: sign, hubMaterial: hubMat };
 }

@@ -3,7 +3,7 @@
  * synthesized WebAudio blip stands in so timing can be judged by ear. Real
  * audio files can be swapped in later behind the same API.
  */
-export type SfxName = 'door' | 'pop' | 'pickup' | 'coin';
+export type SfxName = 'door' | 'pop' | 'pickup' | 'coin' | 'buy';
 
 type Listener = (name: SfxName) => void;
 
@@ -33,6 +33,7 @@ class Sfx {
       case 'door': this.tone(95, 45, 0.16, 0.35, 'triangle'); break;
       case 'pickup': this.tone(440, 660, 0.12, 0.12, 'sine'); break;
       case 'coin': this.tone(880, 1320, 0.14, 0.12, 'square'); break;
+      case 'buy': this.tone(523, 1046, 0.3, 0.16, 'triangle'); break;
       default: this.tone(520, 760, 0.07, 0.08, 'sine');
     }
   }

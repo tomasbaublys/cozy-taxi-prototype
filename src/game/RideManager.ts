@@ -8,6 +8,7 @@ import type { Taxi } from '../entities/Taxi';
 import { DRIVER_SIDE, doorPoint } from './CabDoor';
 import type { PlayerState } from './PlayerState';
 import { FIRST_SPOT, SPOTS, type Spot, fareFor, pickSpot } from './RideSpots';
+import { type Payout, RideTracker } from './Tips';
 
 export type RideMode = 'NoPassenger' | 'Waiting' | 'PickingUp' | 'Riding' | 'DroppingOff';
 
@@ -17,10 +18,12 @@ const STOP_SPEED = 5 / 3.6;
  * Entering the active zone below this auto-brakes the cab to a stop (same feel as Exit).
  * Set above the assist cap (35 km/h), so any assisted approach stops instead of orbiting.
  */
-const AUTO_BRAKE_SPEED = 45 / 3.6;
+export const AUTO_BRAKE_SPEED = 45 / 3.6;
+/** Zone of a passenger that is NOT the current guidance target only reacts when this slow. */
+const SIDE_ZONE_SPEED = 15 / 3.6;
 /** Target assist ramps in from this distance (full at ASSIST_FULL): lower top speed, tighter steering. */
-const ASSIST_START = 15;
-const ASSIST_FULL = 9;
+export const ASSIST_START = 15;
+export const ASSIST_FULL = 9;
 const RING_TIME = 0.6;
 const RESPAWN_DELAY = 1.2;
 const DROP_HOLD_TIME = 0.5; // cab held only until the passenger clears the door
@@ -42,8 +45,13 @@ export class RideManager {
   /** Current guidance target (passenger, then destination). */
   readonly target = new THREE.Vector3();
   hasTarget = false;
-  /** Paid on drop-off: (amount, where to show the pop-up). */
-  onFare: ((amount: number, at: THREE.Vector3) => void) | null = null;
+  /** Paid on drop-off: fare + tip breakdown, and where to show the pop-up. */
+  onPayout: ((payout: Payout, at: THREE.Vector3) => void) | null = null;
+  /** Fare-meter upgrade multiplier (fares and tips). */
+  fareMult = 1;
+  /** False while guidance points elsewhere (garage): no assist, gentler pickup trigger. */
+  isGuidanceTarget = true;
+  private readonly tracker = new RideTracker();
 
   private timer = 0;
   private braking = false;
@@ -110,6 +118,7 @@ export class RideManager {
         if (this.passenger.walkDone) this.finishPickup();
         break;
       case 'Riding':
+        this.tracker.update(dt, this.taxi, this.player.acceptsDriveInput);
         if (this.updateZone(dt)) this.startDropOff();
         break;
       case 'DroppingOff':
@@ -120,10 +129,11 @@ export class RideManager {
         break;
     }
     this.taxi.brakeHold = this.holdsCab;
-    const seeking = (this.mode === 'Waiting' || this.mode === 'Riding') && this.player.acceptsDriveInput;
+    const seeking =
+      (this.mode === 'Waiting' || this.mode === 'Riding') && this.player.acceptsDriveInput && this.isGuidanceTarget;
     const d = Math.hypot(cab.x - this.target.x, cab.z - this.target.z);
     this.taxi.assist = seeking ? 1 - smoothstep(ASSIST_FULL, ASSIST_START, d) : 0;
-    this.pickupBeacon.update(dt, this.mode === 'Waiting' && this.inZone);
+    this.pickupBeacon.update(dt, this.mode === 'Waiting' && this.inZone, !this.isGuidanceTarget);
     this.destBeacon.update(dt, this.mode === 'Riding' && this.inZone);
   }
 
@@ -148,7 +158,9 @@ export class RideManager {
       return false;
     }
     // Slow enough inside the zone → latch the auto-brake until the ring completes.
-    if (!this.braking && this.taxi.speed < AUTO_BRAKE_SPEED) this.braking = true;
+    // Current target: generous auto-brake. Otherwise only a deliberate, slow arrival counts.
+    const brakeBelow = this.isGuidanceTarget ? AUTO_BRAKE_SPEED : SIDE_ZONE_SPEED;
+    if (!this.braking && this.taxi.speed < brakeBelow) this.braking = true;
     this.filling = this.braking && this.taxi.speed < STOP_SPEED;
     if (this.filling) this.progress = Math.min(1, this.progress + dt / RING_TIME);
     return this.progress >= 1;
@@ -189,6 +201,7 @@ export class RideManager {
       return;
     }
     this.fare = fareFor(from, this.dest);
+    this.tracker.start(Math.hypot(from.x - this.dest.x, from.z - this.dest.z));
     this.target.set(this.dest.x, 0, this.dest.z);
     this.hasTarget = true;
     this.destBeacon.place(this.dest.x, this.dest.z);
@@ -202,11 +215,12 @@ export class RideManager {
     // Out of the passenger door, then stroll off away from the cab.
     doorPoint(this.taxi, -DRIVER_SIDE, 0.1, this.tmp);
     this.tmp2.copy(this.tmp).sub(this.taxi.position).setY(0).normalize().multiplyScalar(5).add(this.tmp);
-    this.passenger.walk(this.tmp, this.tmp2, 2.6, true, true);
+    const payout = this.tracker.payout(Math.round(this.fare * this.fareMult), this.fareMult);
+    this.passenger.walk(this.tmp, this.tmp2, 2.6, true, true, payout.happy ? 'happy' : 'grumpy');
     this.taxi.bump(-DRIVER_SIDE, 0.5);
     sfx.play('door');
     sfx.play('coin');
-    this.onFare?.(this.fare, this.taxi.position);
+    this.onPayout?.(payout, this.taxi.position);
     this.enter('DroppingOff');
   }
 
