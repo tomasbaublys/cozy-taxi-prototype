@@ -2,12 +2,16 @@ import * as THREE from 'three';
 import { smoothstep } from '../core/MathUtils';
 import { sfx } from '../core/Sfx';
 import type { Taxi } from '../entities/Taxi';
+import { approaching } from './Approach';
 import { cabOverlapsCircle } from './CabDoor';
 import type { PlayerState } from './PlayerState';
 import { ASSIST_FULL, ASSIST_START, AUTO_BRAKE_SPEED, ZONE_RADIUS } from './RideManager';
 
 export const GARAGE_POS = new THREE.Vector3(24, 0, -6);
-/** Same zone size + assist + auto-brake as passenger targets when the garage is the arrow target. */
+/**
+ * Same zone size + assist + auto-brake as passenger targets when the garage is the arrow target,
+ * or when an upgrade is affordable (no fare aboard) and the cab heads at the pad.
+ */
 export const GARAGE_RADIUS = ZONE_RADIUS;
 const STOP_SPEED = 5 / 3.6;
 /** Driving faster than this with the panel open closes it ("drive away"). */
@@ -38,14 +42,19 @@ export class GarageZone {
     this.graceT = 0;
   }
 
-  /** @param guided garage is the current guidance target. @param stickMag current input magnitude. */
-  update(dt: number, guided: boolean, stickMag: number): void {
+  /**
+   * @param guided garage is the current guidance target. @param stickMag current input magnitude.
+   * @param shopping an upgrade is affordable and no passenger is aboard.
+   */
+  update(dt: number, guided: boolean, stickMag: number, shopping = false): void {
     const cab = this.taxi.position;
     const d = Math.hypot(cab.x - GARAGE_POS.x, cab.z - GARAGE_POS.z);
     this.inZone = cabOverlapsCircle(this.taxi, GARAGE_POS.x, GARAGE_POS.z, GARAGE_RADIUS);
     const driving = this.player.acceptsDriveInput;
+    // Latched braking keeps the assist on through the stop (heading wobbles near the pad).
+    const engaged = guided || (shopping && (this.braking || approaching(this.taxi, GARAGE_POS.x, GARAGE_POS.z)));
 
-    if (guided && driving) this.taxi.assist = Math.max(this.taxi.assist, 1 - smoothstep(ASSIST_FULL, ASSIST_START, d));
+    if (engaged && driving) this.taxi.assist = Math.max(this.taxi.assist, 1 - smoothstep(ASSIST_FULL, ASSIST_START, d));
 
     if (!this.inZone || !driving) {
       if (!this.inZone) this.dismissed = false;
@@ -56,8 +65,8 @@ export class GarageZone {
       if (this.graceT > 0) this.graceT = stickMag < 0.05 ? 0 : this.graceT - dt;
       if (this.graceT <= 0 && this.taxi.speed > CLOSE_SPEED) this.close();
     } else if (!this.dismissed) {
-      // Guided approach auto-brakes like a pickup; otherwise just stop on the pad.
-      if (guided && !this.braking && this.taxi.speed < AUTO_BRAKE_SPEED) this.braking = true;
+      // Engaged approach auto-brakes like a pickup; otherwise just stop on the pad.
+      if (engaged && !this.braking && this.taxi.speed < AUTO_BRAKE_SPEED) this.braking = true;
       if (this.taxi.speed < STOP_SPEED) {
         this.open = true;
         this.braking = false;

@@ -328,3 +328,21 @@ Rides completed, but the cab tended to circle the target instead of driving in. 
   - Pixel 7 Playwright, fresh save: `firstRide` is true, and with the cab nearby no badge shows. After moving the cab 40 m away, the `taxi:🚕` badge is visible.
   - With a saved $120, `firstRide` is false.
   - No console errors.
+
+### M4.9: Garage assist when heading to it with an affordable upgrade
+- **Problem:** the garage pad only got assist and auto-brake while it was the arrow target. Otherwise, a player holding the stick at the pad shot across it or circled it, and the shop never opened.
+- **Fix:**
+  - The heading rule from M4.7 (±50° and a path within 3 m, or under 15 km/h, or within 2.5 m) moved into `src/game/Approach.ts`. Waiting passengers and the garage pad now share it.
+  - `GarageZone.update(..., shopping)` is engaged when either:
+    - the garage is the arrow target; or
+    - an upgrade is affordable, no passenger is in the cab, and the cab is heading at the pad (or its brake has already latched).
+  - When engaged, it gives the same slow-down assist and auto-brake as ride targets. Driving past the pad toward something else still does nothing.
+- **Test `tests/garage-heading-assist.test.ts` (4 cases):**
+  - The garage is not the arrow target; the stick is held at the pad at full throttle the whole time.
+  - Stick held at the pad from 45 m, at 54 km/h (base) and at 80 km/h (Engine 3): the shop opens in under 8 s.
+  - From a 45° angled approach, the shop opens instead of the cab circling.
+  - Driving past the pad 4.5 m off-centre at 54 km/h: no brake, and the shop stays shut.
+  - Checked against the old GarageZone: the 3 "toward the pad" cases fail there.
+- **Verification:**
+  - Build OK, and `npm test` passes 9/9.
+  - The ride bot still reaches every pickup; rides took 10–14 s of driving.

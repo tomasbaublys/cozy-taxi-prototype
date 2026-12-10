@@ -106,7 +106,8 @@ export class CoreLoop {
     this.ride.isGuidanceTarget = !guided;
     this.ride.update(dt);
     if (this.ride.mode === 'PickingUp' || this.ride.mode === 'Riding') this.garageNudge = false;
-    this.garageZone.update(dt, guided, stickMag);
+    const aboard = this.ride.mode === 'PickingUp' || this.ride.mode === 'Riding' || this.ride.mode === 'DroppingOff';
+    this.garageZone.update(dt, guided, stickMag, this.economy.canAffordAny() && !aboard);
     if (this.garageZone.open) this.garageNudge = false;
   }
 

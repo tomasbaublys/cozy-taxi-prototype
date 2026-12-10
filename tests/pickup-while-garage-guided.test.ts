@@ -36,7 +36,7 @@ function simulate(passenger: Spot, start: { x: number; z: number }, aim: { x: nu
   for (let i = 0; i < 60 * 30; i++) {
     ride.isGuidanceTarget = false; // arrow points at the garage
     ride.update(DT);
-    garage.update(DT, true, 1);
+    garage.update(DT, true, 1, true);
     if (ride.mode !== 'Waiting' || garage.open) return { mode: ride.mode, garageOpen: garage.open, seconds: i * DT };
     const dx = aim.x - taxi.position.x;
     const dz = aim.z - taxi.position.z;

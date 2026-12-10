@@ -6,6 +6,7 @@ import type { Beacon } from '../entities/Beacon';
 import type { Passenger } from '../entities/Passenger';
 import type { Taxi } from '../entities/Taxi';
 import { DRIVER_SIDE, cabOverlapsCircle, doorPoint } from './CabDoor';
+import { approaching } from './Approach';
 import type { PlayerState } from './PlayerState';
 import { FIRST_SPOT, SPOTS, type Spot, fareFor, pickSpot } from './RideSpots';
 import { type Payout, RideTracker } from './Tips';
@@ -22,10 +23,6 @@ export const AUTO_BRAKE_SPEED = 45 / 3.6;
 /** Target assist ramps in from this distance (full at ASSIST_FULL): lower top speed, tighter steering. */
 export const ASSIST_START = 15;
 export const ASSIST_FULL = 9;
-/** A waiting passenger grabs the cab only if it heads at them (±50°, path within 3 m) or crawls (<15 km/h). */
-const ENGAGE_COS = Math.cos((50 * Math.PI) / 180);
-const ENGAGE_MISS = 3;
-const ENGAGE_SLOW = 15 / 3.6;
 const RING_TIME = 0.6;
 const RESPAWN_DELAY = 1.2;
 const DROP_HOLD_TIME = 0.5; // cab held only until the passenger clears the door
@@ -149,19 +146,12 @@ export class RideManager {
     this.braking = false;
   }
 
-  /** Ring logic shared by pickup and drop-off. Returns true when the ring completes. */
-  /** Is the cab coming for the waiting passenger (heading at them, crawling, or right there)? */
+  /** A waiting passenger grabs the cab only when it comes for them (see Approach). */
   private approaching(): boolean {
-    const t = this.taxi;
-    const dx = this.target.x - t.position.x;
-    const dz = this.target.z - t.position.z;
-    const d = Math.hypot(dx, dz);
-    if (d < 2.5 || t.speed < ENGAGE_SLOW) return true;
-    const along = (t.velocity.x * dx + t.velocity.z * dz) / t.speed;
-    const miss = Math.abs(t.velocity.x * dz - t.velocity.z * dx) / t.speed; // how far the path passes them
-    return along / d > ENGAGE_COS && miss < ENGAGE_MISS;
+    return approaching(this.taxi, this.target.x, this.target.z);
   }
 
+  /** Ring logic shared by pickup and drop-off. Returns true when the ring completes. */
   private updateZone(dt: number, engaged: boolean): boolean {
     // Any part of the cab's body over the ring counts, not only its centre.
     this.inZone = cabOverlapsCircle(this.taxi, this.target.x, this.target.z, ZONE_RADIUS);
