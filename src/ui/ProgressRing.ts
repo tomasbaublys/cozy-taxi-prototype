@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { type IconName, icon as svgIcon } from './Icons';
 
 const RING_R = 26;
 const CIRC = 2 * Math.PI * RING_R;
@@ -11,6 +12,7 @@ export class ProgressRing {
   private readonly icon = document.createElement('span');
   private readonly p = new THREE.Vector3();
   private visible = false;
+  private iconName = '';
 
   constructor(parent: HTMLElement) {
     this.el.className = 'enter-ring';
@@ -34,7 +36,7 @@ export class ProgressRing {
   }
 
   update(
-    show: boolean, progress: number, paused: boolean, icon: string, variant: 'pickup' | 'dropoff',
+    show: boolean, progress: number, paused: boolean, icon: IconName, variant: 'pickup' | 'dropoff',
     world: THREE.Vector3, camera: THREE.Camera, width: number, height: number,
   ): void {
     if (show !== this.visible) {
@@ -47,7 +49,10 @@ export class ProgressRing {
       }
     }
     if (!show) return;
-    if (this.icon.textContent !== icon) this.icon.textContent = icon;
+    if (this.iconName !== icon) {
+      this.iconName = icon;
+      this.icon.innerHTML = svgIcon(icon);
+    }
     this.el.classList.toggle('ring-pickup', variant === 'pickup');
     this.el.classList.toggle('ring-dropoff', variant === 'dropoff');
     this.arc.style.strokeDashoffset = `${CIRC * (1 - progress)}`;

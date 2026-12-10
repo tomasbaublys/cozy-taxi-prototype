@@ -31,3 +31,24 @@ export function ringPlacements(half: number): Placed[] {
   }
   return out;
 }
+
+/**
+ * Backdrop beyond the tree rows: rolling hills just past the edge of the meadow and a few
+ * snow-capped mountains behind them, softened by the fog. Not drivable (outside the wall).
+ */
+export function backdropPlacements(half: number): Placed[] {
+  const r = rng(19);
+  const out: Placed[] = [];
+  const sides = [{ nx: 0, nz: 1 }, { nx: 0, nz: -1 }, { nx: 1, nz: 0 }, { nx: -1, nz: 0 }];
+  for (const { nx, nz } of sides) {
+    const at = (along: number, d: number): { x: number; z: number } => ({ x: nx * d - nz * along, z: nz * d + nx * along });
+    for (let a = -half - 30; a <= half + 30; a += 19 + r() * 8) {
+      const s = 0.8 + r() * 0.5;
+      out.push({ name: r() < 0.55 ? 'Hill_A' : 'Hill_B', ...at(a, half + 24 + r() * 8), rotY: r() * 6.28, s, y: -1.5 * s });
+    }
+    for (let a = -half; a <= half; a += 42 + r() * 20) {
+      out.push({ name: 'Mountain', ...at(a + (r() - 0.5) * 20, half + 46 + r() * 10), rotY: r() * 6.28, s: 0.9 + r() * 0.5 });
+    }
+  }
+  return out;
+}

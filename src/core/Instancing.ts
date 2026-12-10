@@ -15,6 +15,8 @@ export interface Placed {
 }
 
 export interface InstanceOptions {
+  /** Material for model instances that aren't faded (e.g. wind-swayed plants). */
+  material?: THREE.Material;
   /** Register with the occlusion fader (buildings, trees). */
   fader?: Fader | null;
   castShadow?: boolean;
@@ -71,7 +73,7 @@ export function buildInstances(list: readonly Placed[], opts: InstanceOptions = 
     const src = source(name);
     if (!src) continue;
     const fade = opts.fader && src.model ? opts.fader : null;
-    const mesh = new THREE.InstancedMesh(src.geo, fade ? fade.material : src.mat, items.length);
+    const mesh = new THREE.InstancedMesh(src.geo, fade ? fade.material : src.model && opts.material ? opts.material : src.mat, items.length);
     mesh.name = name;
     items.forEach((p, i) => {
       q.setFromAxisAngle(up, p.rotY);

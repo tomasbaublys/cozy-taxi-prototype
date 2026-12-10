@@ -58,6 +58,8 @@ await page.evaluate((P) => {
     let tx = null, tz = null, stop = false;
     if (mode === 'OnFoot') {
       if (loop.place) { tx = loop.place.x; tz = loop.place.z; }
+      // Back to the cab: stand in the door ring (a player who just hopped out drags into the cab).
+      else if (ps.entryLock && ps.inZone) { tx = taxi.position.x; tz = taxi.position.z; }
       else { ps.doorAnchor(door); tx = door.x; tz = door.z; stop = ps.inZone; }
     } else if (mode === 'Driving') {
       const buying = (obj.is('upgrade') || obj.is('second-upgrade')) && obj.progress < 1;
@@ -78,6 +80,8 @@ await page.evaluate((P) => {
     if (stop) return;
 
     const pos = mode === 'Driving' ? taxi.position : g.player.position;
+    // Driving to an on-foot place (no auto-brake there): ease off on the way in, like a player would.
+    const easeIn = mode === 'Driving' && loop.placeGuided && Math.hypot(tx - pos.x, tz - pos.z) < 18;
     if (Math.hypot(tx - lx, tz - lz) > 3) { lx = tx; lz = tz; noticeT = P.notice; } // new target: spot it first
     if (noticeT > 0) { noticeT -= h; s.x = -ax; s.y = az; s.magnitude = P.mag * 0.6; return; }
     let dx = tx - pos.x, dz = tz - pos.z;
@@ -107,7 +111,7 @@ await page.evaluate((P) => {
     const k = P.lag > 0 ? 1 - Math.exp(-h / P.lag) : 1; // thumb trails the true direction
     ax += (dx - ax) * k; az += (dz - az) * k;
     const al = Math.hypot(ax, az) || 1;
-    s.x = -ax / al; s.y = az / al; s.magnitude = P.mag; s.source = 'stick'; // screen right = world -X
+    s.x = -ax / al; s.y = az / al; s.magnitude = easeIn ? 0.35 : P.mag; s.source = 'stick'; // screen right = world -X
   };
   window.__run = (n) => {
     for (let i = 0; i < n; i++) { B.time += 1000 / 60; g.frame(B.time); }

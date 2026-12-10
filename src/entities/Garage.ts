@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { assets } from '../core/Assets';
+import { drawIcon } from '../ui/Icons';
 import { GARAGE_LOT } from './Arena';
 import { Beacon } from './Beacon';
 
@@ -17,12 +18,11 @@ function makeSign(): THREE.Sprite {
     g.strokeStyle = '#ffc531';
     g.lineWidth = 8;
     g.stroke();
-    g.font = '56px system-ui, sans-serif';
+    drawIcon(g, 'wrench', 64, 64, 60, '#ffc531');
     g.textAlign = 'center';
     g.textBaseline = 'middle';
-    g.fillText('🔧', 64, 66);
     g.fillStyle = '#fff4e2';
-    g.font = 'bold 40px system-ui, sans-serif';
+    g.font = '600 40px Fredoka, system-ui, sans-serif';
     g.fillText('SHOP', 166, 68);
   }
   const tex = new THREE.CanvasTexture(c);

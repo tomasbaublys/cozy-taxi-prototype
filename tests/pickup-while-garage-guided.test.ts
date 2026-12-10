@@ -57,7 +57,7 @@ function simulate(
 describe('waiting passenger while the garage is the guidance target', () => {
   // Along the main road toward the garage pad; the passenger stands 4.5 m beside the route,
   // so the cab's body sweeps through their ring on the way.
-  const roadside: Spot = { name: 'Roadside', x: GARAGE_POS.x - 25, z: GARAGE_POS.z + 4.5 };
+  const roadside: Spot = { name: 'Roadside', id: 'Roadside', x: GARAGE_POS.x - 25, z: GARAGE_POS.z + 4.5, lot: { x: 0, z: 0, w: 1, d: 1, rotY: 0 } };
   const start = { x: GARAGE_POS.x - 50, z: GARAGE_POS.z };
 
   for (const kmh of [40, 54]) {

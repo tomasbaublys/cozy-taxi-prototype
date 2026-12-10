@@ -477,3 +477,233 @@ Each objective rewards a small cash bonus and shows a chime, confetti and a "+$"
   - A save restores objective, progress, intro flag and stats; corrupt saves are clamped.
   - Plus the M4 pickup and garage sims, including the new orbit cases.
 - `npm run playthrough`: 6 full runs (3 efficient, 3 casual) on the final tuning, plus one in-repo run. All completed the shift with no page errors.
+
+## Cosy polish pass
+
+Playtest feedback on M5 (casual run 9:14, every objective 36–79 s): keep the pacing, fix one card bug, then a cosy polish pass.
+
+### Fix: the card follows the ride state
+- **Bug:** after the first drop-off the card still said "Drop them at the 🏁 stop" with nobody aboard. The line was picked from `aboard` only for objective 1.
+- **Fix:** objective text is now the goal only, and a separate hint line comes from `rideHint()` in `Objectives.ts` (pure, tested).
+  - Aboard: "Drop them at the Hospital".
+  - Passenger waiting: "Pick up the passenger at the Market".
+  - Neither: "Pick up the next passenger".
+  - It shows on every ride-based step (all but drift, the stroll and the two buying steps).
+- **Test:** every multi-fare objective × the three ride states.
+
+### Named town (Blender MCP)
+- **New generator:** `art/scripts/build_landmarks.py` → `public/models/landmarks.glb` (6.6k tris).
+  - 12 buildings authored at their exact lot size, front facing −Z: Café, Bakery, Hospital, Library, School, Station, Post Office, Market, Farm, Orchard, Mill (with separate spinning `Mill_Sails`) and Chapel.
+  - Signs are separate nodes with flat text meshes. They are placed unrotated in game, so they always lean toward the fixed camera even when a building faces away.
+  - Also built: a taxi stand, backdrop `Hill_A` / `Hill_B` / `Mountain`, and a `Pig`.
+  - 9 colours were appended to the shared 8×8 palette (now exactly 64). Every GLB was rebuilt, because the AssetStore uses the first palette texture it finds.
+- **Review:** signs were checked with `look` from the game camera's side.
+  - The first preview angle looked from behind and showed only edge-on bars: Blender +Y is three.js −Z.
+- **Data:** `RideSpots.ts` now holds each stop as name + model id + roadside stop + lot (centre, size, yaw), and the Arena turns them into colliders.
+- **Every stop is on a road shoulder in front of its building:**
+  - New Cottage Lane (x = −0.5).
+  - A countryside ring road at ±66 (the four country stops sit on it).
+  - Road indices 0 and 1 are unchanged, because the pond and stream logic depends on them.
+- **Removed / moved:** the old blank rows, the hedge and the four countryside cottages were removed. The lane house and two gardens moved off the lane.
+- **Names in the UI:** the edge badge shows a name label (pickup, destination, "Garage", "Bakery" / "Ducks"). The drop-off banner leads with a pin and the stop name.
+- **Ride length:** the named town is more compact than the old spread of stops, so `MIN_RIDE_DIST` went from 90 to 75 m (average straight-line ride 122 → ~108 m).
+
+### Place-based objectives
+- Upgrade step 2: "Try it out: take a patient to the Hospital". A `destPicker` forces the Hospital, or a random stop when picked up at the Hospital.
+- Stroll: "Park by the Bakery and hop out" → "Feed the ducks near the Bakery" (stand by the pond 2.5 s, with a "Feeding the ducks…" hint) → "Walk back and hop in your cab".
+- Country: the hint names the stop ("Drop them at the Mill").
+- Second upgrade: "Pick up a parcel customer at the Post Office". A new `RideManager.pickPickup` hook spawns the next passenger there, and `relocateWaiting()` moves a waiting one (never while the cab is braking for them).
+- Card, ring and badge icons are now SVG (see UI below).
+
+### Start, intro and scenery
+- **Start:** the cab starts in a painted yellow bay on Cottage Lane, beside the player's cottage. The taxi stand (bench and TAXI board) is on the near shoulder, in the opening frame.
+  - The first placement, on the far shoulder, was just off-screen to the right.
+- **Intro:** the title card lingers while `CameraRig.introSwoop()` glides from a high view over the town down to the on-foot framing (2.2 s, smootherstep, same yaw, so drag directions never flip).
+  - The drag hint and line appear only after the glide.
+  - A first touch skips the rest of the glide in 0.45 s.
+  - The title stays up to 4.4 s unless the player is already moving.
+- **Backdrop:** instanced hills just past the meadow and snow-capped mountains behind, softened by the fog. Not drivable.
+- **Wind:** `Wind.ts` patches the palette shader with a GPU vertex sway that grows with height above the base, with per-instance phase.
+  - Trees get it on a second Fader material (fade + sway).
+  - Bushes, hedges, reeds and flowers get it on a plain clone.
+  - Fences, veg patches, lamps and buildings stay still.
+  - No per-frame CPU cost. `Weather` drives the gusts.
+- **Weather (`Weather.ts`):** 36 drifting autumn leaves that settle and blow away, plus an occasional light drizzle.
+  - Timing: the first at 75–95 s (so a first shift sees one), then every 150–210 s, lasting 20 s.
+  - Rain streaks, ripples, road puddles that fade in and dry slowly, and a slightly cooler and dimmer light.
+  - Driving through a wet puddle throws a splash.
+  - One instanced draw per effect, positioned around the camera focus.
+- **Animals:** `Pigs.ts` puts 4 pigs beside the Farm. They root around, potter, trot off from the cab or player, and snort (new `snort` sfx).
+  - The hens' world clamp (±53.5 m) was widened so the Farm flock isn't pulled into town.
+
+### UI style
+- **Font:** Fredoka (variable, OFL-1.1), self-hosted through `@fontsource-variable/fredoka`: woff2 files bundled by Vite, no CDN. It is used everywhere via `--font`.
+- **Icons:** one custom SVG set in `src/ui/Icons.ts`: 24-unit grid, 2.2 round strokes, closed shapes tinted with the same colour.
+  - It replaces every emoji: objective card, edge badges, door / pickup rings, pause button and menu, garage panel and upgrade cards, shift-complete screen, intro hand and line.
+  - The garage's canvas SHOP sign draws the wrench through `Path2D`, from the same paths.
+- **Title card:** a cream ticket with a taxi-checker band, a bobbing taxi badge and a two-tone "Cozy Taxi" wordmark, which pops in. Moved to 56% height so it clears the player.
+
+### Bugs found by the playthrough
+- **Stroll soft-lock (real game issue, fixed):**
+  - When the cab parks with its driver door on the far side from the pond, walking to the ducks means walking into the cab. The "deliberate push toward the cab" rule then unlocked re-entry, and blocked slow walking filled the ring.
+  - Result: back in the cab mid-stroll; the bot then circled the duck spot. 3 of 6 runs stalled.
+  - First fix (lock until leaving the zone) still failed: step 0 → 1 completes one fixed step after the exit, so the first on-foot step was unprotected, and brushing the zone edge re-armed entry.
+  - Final: `PlayerState.stayLocked`, set by Shift on the stroll walk (and when hopping out at the Bakery). It keeps the re-entry lock until the player is 2.5 m past the door zone.
+  - Re-check: 0 re-entries in 12 runs.
+- **Bakery placement:** at x = −27 its lot stood between the stop and the pond. The walker slid along its corner and sometimes reached the cab's door ring. It moved to x = −21, so the walk to the pond's south-east bank (−35.2, 1.6) is open grass (~15 m).
+- **Autopilot only:**
+  - It now drags into the cab after an exit lock, as a player does.
+  - It eases off when driving to an on-foot place, which has no auto-brake.
+
+### Tuning
+- **Tips:** $14 → **$10**. Shorter fares pay smaller tips; at $14 the casual median was 109 s.
+- **Earn:** $160 → **$150**. Casual was 97 s once.
+- **Stroll duck spot:** the pond's north bank (19 m) completed but was the stall-prone route. The final spot is the south-east bank plus the 2.5 s feeding beat.
+
+### Measurement
+6 runs per profile, final tuning.
+
+| # | Objective | Efficient median (range) s | Casual median (range) s |
+|---|---|---|---|
+| – | First input | 2.5 | 3.9 |
+| – | Intro (load → first passenger in view) | 5.6 | 8.3 |
+| 1 | First fares (2) | 43 (42–46) | 53 (40–59) |
+| 2 | Earn $10 in tips | 54 (28–86) | 51 (30–170) |
+| 3 | 4 drift boosts | 60 (21–95) | 46 (22–80) |
+| 4 | 2 tipped rides in a row | 55 (51–71) | 50 (35–58) |
+| 5 | First upgrade + Hospital + 1 fare | 56 (53–64) | 69 (60–86) |
+| 6 | Bakery → feed the ducks → back | 33 (23–43) | 30 (23–39) |
+| 7 | Countryside & back | 49 (44–57) | 52 (44–64) |
+| 8 | 2 Stylish! tips | 60 (46–95) | 84 (56–106) |
+| 9 | Earn $150 | 67 (49–75) | 73 (55–103) |
+| 10 | Second upgrade + Post Office parcel + 1 fare | 54 (49–76) | 70 (58–93) |
+| | **Total shift** | **9:01** (7:21–10:47) | **10:10** (8:56–11:27) |
+
+- **Outcome:** every median is 30–84 s. Casual total 10:10, against 10:04 before the pass, so the pacing is kept. The intro is ~2 s longer (the glide); first input is still under 4 s.
+- **Outliers:**
+  - Tips once took 170 s (casual), after a run of untipped rides.
+  - Stroll at 23 s happens when the previous fare ends near the Bakery.
+  - Style 106 s (casual).
+
+### Verification
+- `npm run build` passes. `npm test`: 33/33. The old "first-fare line" test is replaced by the ride-hint test.
+- **Frame triangles** (driving camera, shadows included) at 8 spots (start, junction, lane, Bakery, Station, Post Office, Farm, School): 48.9k–55.5k (budget ~60k), 84–114 draw calls.
+- **fps:** 60 in a real-time run with the drizzle forced on (dev machine).
+- **Screenshots at 390×844:** intro glide, title card, drag hint, taxi stand, ride hint and named badge ("Farm"), drop-off, Farm with pigs, Mill sails, drizzle, backdrop. Clean console (`[layout] OK`).
+- **Files:** all under 250 lines (RideManager was compacted to 249).
+
+## Look fixes
+
+Playtest feedback on the polish pass: the start area was too loud, hens wandered onto roads, roads looked hard and busy, and a destination badge covered the DRIFT button.
+
+### Start area
+- **Removed** the yellow painted taxi bay.
+- **Enter cue:** the big yellow ground ring (shown whenever on foot) is replaced by a soft warm radial glow at the driver door. It fades in only within 6 m of the door (new `PlayerState.doorDist`), breathes gently, and brightens in the enter zone.
+- **Progress ring:** the hold-to-enter ring is smaller (46 px instead of 64), cream with an amber arc, scoped to the door via `.door-ring`. Pickup and drop-off rings are unchanged.
+- **TAXI stand:** scaled to 0.8, its board to 0.55 and lowered to sit on the post, so the cab stays the hero of the opening frame.
+
+### Animals stay off roads
+- New `keepOffRoad()` in `Layout.ts` pushes a point out of every road strip, plus a margin, through its nearest edge.
+- Hens and pigs use it for wander targets, spawn points and every step. A scattering animal that reaches a verge bounces back (velocity × −0.4), so it never crosses the road.
+- The two free-range flocks that stood on Cottage Lane by the cab moved onto the grass beside it (−5, 3.6); the first drive past still startles them. The lane flock at z 20 moved off the shoulder too.
+
+### Cosy roads (`Roads.ts`, new)
+- **Painted, not meshed:** roads are painted into the ground texture (raised to 2048 px, ≈9 px/m) instead of being flat asphalt quads with edge lines.
+- **Round edges:** round caps plus filleted junction corners (radius 3 m on asphalt, 2 m on gravel), computed for every T, L and + crossing.
+- **Asphalt:** warm light grey with fine grain and a thin pale curb.
+- **Centre lines:** dashed, on asphalt only, broken at every junction and on the square. There are no edge lines.
+- **Town square:** a round cobbled square (r 6.2 m) over the main crossroads, kept clear of the start garden.
+- **Countryside ring road:** gravel/dirt with a grassy verge, pebbles and two soft wheel ruts that stop short of crossings, and no centre line.
+- **Reverted idea:** a 7 m square-cornered square overlapped the start garden's fence, so I switched to a round square.
+
+### HUD: edge badges stay clear
+- The old fixed "pin above the buttons" rule is replaced by obstacle avoidance. Each frame the badge's footprint (icon plus name label) is tested against the visible EXIT/DRIFT buttons, the objective card, the cash pill and the pause button. The rects are re-read every 120 ms because the buttons pop in and out.
+- On a hit, the badge slides the shortest way to a free spot that is still on screen. The arrow keeps pointing at the target.
+- A staged check aimed the badge at 5 edge directions (bottom-right corner, right edge, top-left) with both buttons shown. The icon and label overlapped nothing in all 5.
+
+### Drizzle
+- **Timing:** first at 180–195 s (after the loop is learnt), then every 230–250 s; each lasts 22 s.
+- **More visible:**
+  - Drops: 320 (was 220), thicker, opacity 0.62 (was 0.42).
+  - Ripples: opacity 0.65 (was 0.5).
+  - Background/fog grey mix: 0.65 (was 0.55).
+  - Puddles: opacity 0.8 (was 0.7).
+
+### Measurement (casual, 6 runs)
+
+| # | Objective | Casual median (range) s |
+|---|---|---|
+| – | First input | 3.8 |
+| – | Intro | 8.2 |
+| 1 | First fares (2) | 52 (39–59) |
+| 2 | Earn $10 in tips | 71 (32–138) |
+| 3 | 4 drift boosts | 52 (41–79) |
+| 4 | 2 tipped rides in a row | 62 (32–74) |
+| 5 | First upgrade + Hospital + 1 fare | 62 (57–75) |
+| 6 | Bakery → feed the ducks → back | 31 (15–37) |
+| 7 | Countryside & back | 54 (48–61) |
+| 8 | 2 Stylish! tips | 64 (33–80) |
+| 9 | Earn $150 | 72 (55–107) |
+| 10 | Second upgrade + Post Office parcel + 1 fare | 67 (54–80) |
+| | **Total shift** | **10:05** (8:47–10:49) |
+
+- **Pacing:** unchanged (10:10 before). All 6 runs finished the shift, with no page errors and no stalls.
+- **Outliers:**
+  - Tips once took 138 s, after untipped rides.
+  - Stroll once took 15 s, when the previous fare ended at the Bakery.
+
+### Verification
+- `npm run build` passes; `npm test`: 33/33.
+- **Screenshots at 390×844:** the start frame (no bay, small stand), the door glow and small ring, the cobbled square, a gravel ring corner, the Farm with pigs on grass.
+- Files are under 250 lines (`Roads.ts` 199).
+- **Not yet measured on a phone:** the 2048 px ground texture adds ~21 MB of GPU memory, to check in M6. The road meshes it replaces were only 7 quads, so triangles and draw calls are flat. *(Superseded by the next section: roads are meshes again, and the ground is back to 1024 px.)*
+
+## Sharpness and colour grade
+
+Feedback: the phone looked fine, but on a Mac (a large 9:16 window) the scene was blurry and washed out. Road edges and curbs were soft, and the "grey" road looked beige.
+
+**Cause:** the roads were painted into one 2048 px ground texture (≈9 px/m). On a large canvas with the close on-foot camera, one texel covers several screen pixels.
+
+### Roads as crisp meshes (`Roads.ts`, `RoadTextures.ts`)
+- **One merged flat mesh per layer**, each with its own `polygonOffset` step so nothing z-fights. The layers, bottom to top:
+  1. gravel verge
+  2. asphalt curb
+  3. gravel
+  4. wheel ruts
+  5. asphalt
+  6. square curb
+  7. cobbles
+  8. dashes
+- Each layer is built from strips, round end-caps (`CircleGeometry`) and junction corner fillets (`ShapeGeometry`, 8-segment arcs).
+- **Edges:** sharp at any resolution because they are geometry.
+- **Textures:** small seamless tiling ones, 256 px each: asphalt grain (4 m tile), gravel pebbles (3 m tile) and offset rounded cobbles (0.46 m stones). UVs come from world XZ, so the tiling lines up across pieces.
+- **Filtering:** anisotropy 8 on every ground and road texture.
+- **Ground:** back to 1024 px and only carries grass variation, garden paths and pond banks. GPU memory for the ground drops from ~21 MB (2048²) to ~5.6 MB, plus ~1 MB for the three tiles.
+- **Bug fixed on the way:** the gravel ruts (transparent, drawn late) showed through the asphalt where the main road crosses the ring road. They now sit in depth between gravel and asphalt, so crossings hide them.
+
+### Grade
+- **Exposure:** `toneMappingExposure` 1.05 → 0.93.
+- **Tone mapping:** a `CustomToneMapping` replaces plain ACES. It is ACES filmic, then +12 % saturation and a gentle contrast curve around linear mid-grey (power 1.06). It runs inside each material's shader, with no extra render pass.
+- **Less orange:**
+  - Sun 0xffc583 → 0xffdcb4.
+  - Hemisphere sky 0xffe6c2 → 0xfff0dc.
+  - Background/fog 0xf7cfa0 → 0xf3d2a8, fog pushed back 5–10 m.
+- **Asphalt albedo** is slightly cool (#9ba2ae), so under the warm sun it reads as warm grey rather than beige.
+- **Reverted:** a neutral asphalt (#a9a5a6) with only the exposure change still rendered taupe. The fix needed both the cooler albedo and the less orange sun.
+
+### Before / after
+Phone 390×844 (DPR 3) and desktop 1440×900 (DPR 2), fresh save, on foot. Scenes: the opening frame, the cobbled town square, and where the main road crosses the countryside ring road.
+
+| | Before | After |
+|---|---|---|
+| Desktop, start | ![](docs/look/before-desktop-start.jpg) | ![](docs/look/after-desktop-start.jpg) |
+| Desktop, square | ![](docs/look/before-desktop-square.jpg) | ![](docs/look/after-desktop-square.jpg) |
+| Desktop, country | ![](docs/look/before-desktop-country.jpg) | ![](docs/look/after-desktop-country.jpg) |
+| Phone, start | ![](docs/look/before-phone-start.jpg) | ![](docs/look/after-phone-start.jpg) |
+| Phone, square | ![](docs/look/before-phone-square.jpg) | ![](docs/look/after-phone-square.jpg) |
+| Phone, country | ![](docs/look/before-phone-country.jpg) | ![](docs/look/after-phone-country.jpg) |
+
+### Verification
+- `npm run build` passes; `npm test`: 33/33.
+- **Cost on the on-foot camera at 4 spots** (start, square, Cottage Lane, Farm corner), shadows included: 65–80 draw calls, 40–45k triangles, 60 fps in Chrome. Roads add 8 draw calls and replace the old road quads and dash instances.
+- **Files:** all under 250 lines (`Roads.ts` 155, `RoadTextures.ts` 74).

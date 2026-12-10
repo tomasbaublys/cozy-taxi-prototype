@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { damp } from './MathUtils';
+import { windify } from './Wind';
 
 /** Opacity of something standing between the camera and the cab / player. */
 const FADED = 0.28;
@@ -20,7 +21,8 @@ export class Fader {
   private readonly ray = new THREE.Ray();
   private readonly hit = new THREE.Vector3();
 
-  constructor(base: THREE.MeshStandardMaterial) {
+  /** `wind`: plants also sway in the wind (see Wind.ts). */
+  constructor(base: THREE.MeshStandardMaterial, wind = false) {
     const m = base.clone();
     m.onBeforeCompile = (shader) => {
       shader.vertexShader = shader.vertexShader
@@ -39,6 +41,7 @@ export class Fader {
         );
     };
     m.customProgramCacheKey = () => 'fade-dither';
+    if (wind) windify(m, 'fade');
     this.material = m;
   }
 

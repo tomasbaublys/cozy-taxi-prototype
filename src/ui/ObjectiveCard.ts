@@ -1,4 +1,5 @@
 import { UI_ATTR } from '../core/Input';
+import { type IconName, icon as svgIcon } from './Icons';
 
 const CONFETTI = ['#ffc531', '#ff6b5a', '#4fd1b5', '#ff9a4a', '#7cc7ff', '#fff4e2'];
 
@@ -10,6 +11,8 @@ export class ObjectiveCard {
   private readonly el = document.createElement('div');
   private readonly icon = document.createElement('div');
   private readonly text = document.createElement('div');
+  /** Ride-state hint under the goal ("Drop them at the Hospital"). */
+  private readonly hint = document.createElement('div');
   private readonly meta = document.createElement('div');
   private readonly bar = document.createElement('i');
   private key = '';
@@ -23,24 +26,27 @@ export class ObjectiveCard {
     const body = document.createElement('div');
     body.className = 'obj-body';
     this.text.className = 'obj-text';
+    this.hint.className = 'obj-hint';
     this.meta.className = 'obj-meta';
     const track = document.createElement('b');
     track.className = 'obj-bar';
     track.appendChild(this.bar);
-    body.append(this.text, this.meta, track);
+    body.append(this.text, this.hint, this.meta, track);
     this.el.append(this.icon, body);
     parent.appendChild(this.el);
   }
 
   /** Cheap to call every frame: only touches the DOM when something changed. */
-  set(visible: boolean, icon: string, text: string, step: string, progress: string, ratio: number): void {
-    const key = `${visible}|${icon}|${text}|${step}|${progress}`;
+  set(visible: boolean, icon: IconName, text: string, hint: string, step: string, progress: string, ratio: number): void {
+    const key = `${visible}|${icon}|${text}|${hint}|${step}|${progress}`;
     if (key === this.key) return;
     const apply = (): void => {
       this.key = key;
       this.el.classList.toggle('show', visible);
-      this.icon.textContent = icon;
+      this.icon.innerHTML = svgIcon(icon);
       this.text.textContent = text;
+      this.hint.textContent = hint;
+      this.hint.hidden = hint === '';
       this.meta.textContent = progress ? `${step} · ${progress}` : step;
       this.bar.style.width = `${Math.round(Math.min(1, ratio) * 100)}%`;
     };
@@ -61,7 +67,7 @@ export class ObjectiveCard {
   complete(reward: number): void {
     this.busyUntil = performance.now() + 1500;
     this.bar.style.width = '100%';
-    this.icon.textContent = '✔';
+    this.icon.innerHTML = svgIcon('check');
     this.replay('done');
     const r = this.el.getBoundingClientRect();
     const host = this.parent.getBoundingClientRect();

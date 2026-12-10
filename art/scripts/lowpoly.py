@@ -43,7 +43,11 @@ PALETTE = {
     'mallard': '3f8f6a', 'reed': '86a95a', 'rock': 'b5ada3', 'plank': 'c99a66', 'berry': 'd94f6b',
     'lime': 'a6d755', 'feather': 'fff8ec',
     'butter': 'f6cc62', 'trim': '6a3d3a', 'chrome': 'e3e6ea',
+    # M5 polish (landmarks, backdrop, pigs): fills the 8x8 grid exactly.
+    'snow': 'f7f4ef', 'hill': '8fbf5a', 'hill2': '6fa14e', 'rockgrey': '9d958f',
+    'pigpink': 'f2a7a0', 'snout': 'e07f86', 'barn': 'b9473c', 'post': 'd8433a', 'navy': '35507a',
 }
+assert len(PALETTE) <= GRID * GRID, 'palette full: grow GRID and rebuild every GLB'
 NAMES = list(PALETTE.keys())
 
 

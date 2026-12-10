@@ -1,6 +1,7 @@
 import { UI_ATTR } from '../core/Input';
 import type { Economy } from '../game/Economy';
 import { MAX_LEVEL, UPGRADES, type UpgradeId } from '../game/Upgrades';
+import { icon } from './Icons';
 
 interface Card {
   id: UpgradeId;
@@ -26,11 +27,12 @@ export class UpgradePanel {
     this.el.setAttribute(UI_ATTR, '');
     const head = document.createElement('div');
     head.className = 'panel-head';
-    head.innerHTML = '<span>🔧 Garage</span><small>drive away to leave</small>';
+    head.innerHTML = `<span>${icon('wrench')} Garage</span><small>drive away to leave</small>`;
     const close = document.createElement('button');
     close.className = 'panel-close';
     close.type = 'button';
-    close.textContent = '✕';
+    close.innerHTML = icon('close');
+    close.setAttribute('aria-label', 'Close');
     close.addEventListener('click', () => this.onClose?.());
     head.appendChild(close);
     this.el.appendChild(head);
@@ -38,7 +40,7 @@ export class UpgradePanel {
     for (const def of UPGRADES) {
       const card = document.createElement('div');
       card.className = 'up-card';
-      card.innerHTML = `<div class="up-icon">${def.icon}</div><div class="up-info"><b>${def.name}</b><div class="up-pips"></div><small></small></div>`;
+      card.innerHTML = `<div class="up-icon">${icon(def.icon)}</div><div class="up-info"><b>${def.name}</b><div class="up-pips"></div><small></small></div>`;
       const buy = document.createElement('button');
       buy.type = 'button';
       buy.className = 'up-buy';

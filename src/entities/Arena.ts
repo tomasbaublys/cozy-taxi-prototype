@@ -4,45 +4,52 @@ import type { AABB } from '../core/Collision';
 import { Fader } from '../core/Fade';
 import { type Placed, buildInstances } from '../core/Instancing';
 import { Chickens, type Threat } from './Chickens';
-import { ringPlacements } from './Decor';
+import { backdropPlacements, ringPlacements } from './Decor';
+import { windify } from '../core/Wind';
 import { buildGround } from './Ground';
-import { EXTRA_PLANTS, GARDENS, HALF, HEDGES, HEN_FLOCKS, ROADS, START_COTTAGE, flowerPatches, inWater, plantGroves, waterZones } from './Layout';
+import { EXTRA_PLANTS, GARDENS, HALF, HEDGES, HEN_FLOCKS, PIG_HERD, ROADS, START_COTTAGE, flowerPatches, inWater, plantGroves, waterZones } from './Layout';
 import { checkLayout } from './LayoutCheck';
 import { BOUND_CORNER, BOUND_INNER, gardenPlacements, paintGround, perimeterWall } from './Nature';
 import { Pond } from './Pond';
 import { SoftScenery } from './SoftScenery';
+import { buildLandmarks } from './Landmarks';
+import { Pigs } from './Pigs';
 import { buildTown } from './Town';
+import { SPOTS, type Spot, lotBox } from '../game/RideSpots';
 
 /** What stands on a block. The block itself (footprint) is the collider. */
-export type BlockKind = 'house' | 'shop' | 'row' | 'garage' | 'curb';
+export type BlockKind = 'house' | 'shop' | 'row' | 'garage' | 'curb' | 'landmark';
 
 export interface BlockDef {
+  /** Centre and world footprint (w along X, d along Z). */
   x: number; z: number; w: number; d: number; h: number;
   color: number;
   kind: BlockKind;
+  /** Landmark: the stop it belongs to (model id, yaw). */
+  spot?: Spot;
 }
+
+/** Low plants that sway in the wind (fences, veg patches and props stay still). */
+const SWAY = new Set(['Bush', 'Hedge', 'Reeds', 'Flowers_A', 'Flowers_B', 'FlowerBed']);
 
 const PALETTE = [0xe9a07a, 0x9cc9b4, 0xf2c57c, 0xb9a6d9, 0xe58b8b, 0x8fb8d8];
 
 /** Buildings to weave around — a slalom of cottages, a chicane and some scatter. */
 const BLOCKS: BlockDef[] = [
-  { x: 0, z: 16, w: 3, d: 3, h: 1.0, color: 0, kind: 'house' },
+  { x: 5.5, z: 22, w: 3, d: 3, h: 1.0, color: 0, kind: 'house' },
   { x: -6, z: 26, w: 3, d: 3, h: 1.0, color: 1, kind: 'house' },
   { x: 6, z: 36, w: 3, d: 3, h: 1.0, color: 2, kind: 'house' },
   { x: -6, z: 46, w: 3, d: 3, h: 1.0, color: 3, kind: 'house' },
-  { x: -22, z: 4, w: 14, d: 2, h: 0.8, color: 4, kind: 'row' },
-  { x: -18, z: -14, w: 2, d: 14, h: 0.8, color: 5, kind: 'row' },
   { x: 20, z: 8, w: 8, d: 8, h: 1.4, color: 1, kind: 'shop' },
   { x: 26, z: -20, w: 4, d: 12, h: 1.1, color: 0, kind: 'garage' },
-  { x: 0, z: -26, w: 18, d: 2.5, h: 0.9, color: 2, kind: 'row' },
   { x: -30, z: 32, w: 6, d: 6, h: 1.2, color: 3, kind: 'shop' },
   { x: 34, z: 34, w: 5, d: 5, h: 1.0, color: 4, kind: 'shop' },
   { x: -36, z: -36, w: 7, d: 4, h: 1.0, color: 5, kind: 'row' },
-  // Countryside landmarks beside the corner stops.
-  { x: -57, z: 72, w: 3, d: 3, h: 1.0, color: 2, kind: 'house' },
-  { x: 72, z: -57, w: 3, d: 3, h: 1.0, color: 5, kind: 'house' },
-  { x: 57, z: 72, w: 3, d: 3, h: 1.0, color: 1, kind: 'house' },
-  { x: -72, z: -57, w: 3, d: 3, h: 1.0, color: 3, kind: 'house' },
+  // Named landmarks: every stop's building, on the roadside behind its stop.
+  ...SPOTS.map((spot, i): BlockDef => {
+    const b = lotBox(spot);
+    return { x: spot.lot.x, z: spot.lot.z, w: b.maxX - b.minX, d: b.maxZ - b.minZ, h: 2.5, color: i, kind: 'landmark', spot };
+  }),
   // Cottage in the opening frame (inside the start garden).
   { x: START_COTTAGE.x, z: START_COTTAGE.z, w: 3, d: 3, h: 1.0, color: 0, kind: 'house' },
 ];
@@ -104,10 +111,16 @@ export function buildArena(): Arena {
   group.add(buildGround(HALF, ROADS, (p) => paintGround(p, flowers, [...plants, ...ringTrees])));
 
   const fader = assets.palette ? new Fader(assets.palette) : null;
+  // Trees fade like buildings and sway in the wind; low plants only sway.
+  const plantFader = assets.palette ? new Fader(assets.palette, true) : null;
+  const windMat = assets.palette ? windify(assets.palette.clone(), 'plain') : undefined;
   const decor: Placed[] = ring.filter((p) => !p.name.startsWith('Tree'));
   const town = fader ? buildTown(BLOCKS, decor, fader) : null;
   if (town) group.add(town);
-  const greybox = town ? [] : [...BLOCKS];
+  const landmarks = fader ? buildLandmarks(fader) : null;
+  if (landmarks) group.add(landmarks.group);
+  const greybox = town ? [] : BLOCKS.filter((b) => b.kind !== 'landmark');
+  if (!landmarks) greybox.push(...BLOCKS.filter((b) => b.kind === 'landmark'));
   if (!assets.has('StoneWall')) greybox.push(...curbs);
   for (const b of greybox) {
     group.add(greyBlock(b, b.kind === 'curb' ? 0xa98f78 : (PALETTE[b.color % PALETTE.length] ?? 0xcccccc)));
@@ -116,9 +129,12 @@ export function buildArena(): Arena {
   const pond = new Pond(decor);
   group.add(pond.root);
   const soft = new SoftScenery();
-  group.add(buildInstances([...plants, ...ringTrees], { fader, castShadow: true, onInstance: soft.register }));
+  group.add(buildInstances([...plants, ...ringTrees], { fader: plantFader, castShadow: true, onInstance: soft.register }));
   const low = [...gardenPlacements(houses), ...HEDGES.flatMap(hedgeRun), ...flowers, ...decor];
-  group.add(buildInstances(low, { castShadow: false, onInstance: soft.register }));
+  const sways = (p: Placed): boolean => SWAY.has(p.name);
+  group.add(buildInstances(low.filter(sways), { castShadow: false, onInstance: soft.register, ...(windMat ? { material: windMat } : {}) }));
+  group.add(buildInstances(low.filter((p) => !sways(p)), { castShadow: false, onInstance: soft.register }));
+  group.add(buildInstances(backdropPlacements(HALF), { castShadow: false }));
   group.add(buildInstances(perimeterWall(), { castShadow: false }));
 
   const hens = new Chickens([
@@ -126,6 +142,8 @@ export function buildArena(): Arena {
     ...GARDENS.map((g) => ({ x: 0, z: 0, r: 0, n: g.hens, rect: g.rect })),
   ]);
   group.add(hens.root);
+  const pigs = new Pigs(PIG_HERD);
+  group.add(pigs.root);
 
   return {
     group,
@@ -136,7 +154,10 @@ export function buildArena(): Arena {
       soft.update(dt);
       pond.update(dt, threats);
       hens.update(dt, threats, colliders);
+      pigs.update(dt, threats);
+      landmarks?.update(dt);
       fader?.update(dt, camera, targets);
+      plantFader?.update(dt, camera, targets);
     },
   };
 }

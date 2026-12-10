@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
 /** GLBs exported from art/cozy_taxi.blend (see art/scripts/). */
-const FILES = ['taxi', 'characters', 'buildings', 'props', 'nature'] as const;
+const FILES = ['taxi', 'characters', 'buildings', 'props', 'nature', 'landmarks'] as const;
 /** A slow / hung request must never block the intro: whatever isn't in by then uses greybox. */
 const TIMEOUT_MS = 8000;
 

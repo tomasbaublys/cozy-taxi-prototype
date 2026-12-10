@@ -1,3 +1,4 @@
+import '@fontsource-variable/fredoka';
 import './style.css';
 import './hud.css';
 import { assets } from './core/Assets';

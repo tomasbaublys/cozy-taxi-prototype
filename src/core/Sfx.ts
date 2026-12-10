@@ -3,7 +3,7 @@
  * synthesized WebAudio blip stands in so timing can be judged by ear. Real
  * audio files can be swapped in later behind the same API.
  */
-export type SfxName = 'door' | 'pop' | 'pickup' | 'coin' | 'buy' | 'cluck' | 'rustle' | 'knock' | 'splash' | 'slosh' | 'bump' | 'boost' | 'chime';
+export type SfxName = 'door' | 'pop' | 'pickup' | 'coin' | 'buy' | 'cluck' | 'rustle' | 'knock' | 'splash' | 'slosh' | 'bump' | 'boost' | 'chime' | 'snort' | 'drizzle';
 
 type Listener = (name: SfxName, volume: number) => void;
 
@@ -78,6 +78,12 @@ class Sfx {
       case 'slosh': this.noise(0.2, 0.05, 900, 500, 0.9); break;
       case 'bump': this.tone(140, 55, 0.18, 0.2, 'triangle'); this.noise(0.12, 0.12, 500, 200, 1); break;
       case 'boost': this.noise(0.5, 0.12, 500, 3200, 1.5); this.tone(180, 520, 0.4, 0.05, 'sawtooth'); break;
+      case 'snort': // two short nasal grunts
+        this.tone(170, 110, 0.09, 0.09, 'sawtooth');
+        this.noise(0.08, 0.06, 700, 400, 2);
+        this.tone(190, 120, 0.11, 0.08, 'sawtooth', 0.14);
+        break;
+      case 'drizzle': this.noise(1.6, 0.025, 5200, 4200, 0.6); break; // soft hiss as a shower starts
       case 'chime': // objective done: bright three-note arpeggio
         this.tone(659, 659, 0.18, 0.09, 'triangle');
         this.tone(830, 830, 0.18, 0.09, 'triangle', 0.09);

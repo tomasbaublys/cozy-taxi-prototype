@@ -1,3 +1,5 @@
+import type { IconName } from '../ui/Icons';
+
 /**
  * The ten-step first shift: one active objective at a time, fed by plain game events.
  * Pure logic (no DOM / three.js) so it runs headless in tests. Progress counts however the
@@ -9,7 +11,7 @@ export type ObjectiveId =
 
 export interface ObjectiveDef {
   id: ObjectiveId;
-  icon: string;
+  icon: IconName;
   /** One short line per step (most objectives have a single step). */
   text: readonly string[];
   goal: number;
@@ -20,17 +22,35 @@ export interface ObjectiveDef {
 
 export const OBJECTIVES: readonly ObjectiveDef[] = [
   // Two fares: the first passenger waits beside the cab, so one ride alone is over in ~15 s.
-  { id: 'first-fare', icon: '🙋', text: ['Pick up the passenger — follow the arrow', 'Drop them at the 🏁 stop'], goal: 2, unit: 'count', reward: 10 },
-  { id: 'tip', icon: '💬', text: ['Earn $14 in tips: drive Speedy! and Smooth!'], goal: 14, unit: 'money', reward: 10 },
-  { id: 'drift', icon: '💨', text: ['Hold DRIFT through 4 turns for drift boosts'], goal: 4, unit: 'count', reward: 10 },
-  { id: 'two-rides', icon: '🔁', text: ['Deliver 2 tipped rides in a row'], goal: 2, unit: 'count', reward: 15 },
-  { id: 'upgrade', icon: '🔧', text: ['Buy your first upgrade at the 🔧 garage', 'Try it out: deliver 2 fares', 'Try it out: 1 more fare'], goal: 3, unit: 'step', reward: 10 },
-  { id: 'stroll', icon: '🥐', text: ['Park by the 🥐 Bakery and hop out', 'Walk on to feed the ducks 🦆', 'Walk back and hop in your cab'], goal: 3, unit: 'step', reward: 15 },
-  { id: 'country', icon: '🌾', text: ['Take a fare out to the countryside', 'Bring a fare back into town'], goal: 2, unit: 'step', reward: 15 },
-  { id: 'style', icon: '✨', text: ['Earn 2 Stylish! tips: drift during rides'], goal: 2, unit: 'count', reward: 15 },
-  { id: 'shift-cash', icon: '💰', text: ['Earn $160 more this shift'], goal: 160, unit: 'money', reward: 20 },
-  { id: 'second-upgrade', icon: '⭐', text: ['Buy a second upgrade', 'Last fares of the day: deliver 2', 'Last fare of the day!'], goal: 3, unit: 'step', reward: 0 },
+  { id: 'first-fare', icon: 'hail', text: ['Your first fares: give 2 rides'], goal: 2, unit: 'count', reward: 10 },
+  { id: 'tip', icon: 'chat', text: ['Earn $10 in tips: drive Speedy! and Smooth!'], goal: 10, unit: 'money', reward: 10 },
+  { id: 'drift', icon: 'drift', text: ['Hold DRIFT through 4 turns for drift boosts'], goal: 4, unit: 'count', reward: 10 },
+  { id: 'two-rides', icon: 'repeat', text: ['Deliver 2 tipped rides in a row'], goal: 2, unit: 'count', reward: 15 },
+  { id: 'upgrade', icon: 'wrench', text: ['Buy your first upgrade at the garage', 'Try it out: take a patient to the Hospital', 'One more fare with your upgrade'], goal: 3, unit: 'step', reward: 10 },
+  { id: 'stroll', icon: 'croissant', text: ['Park by the Bakery and hop out', 'Feed the ducks near the Bakery', 'Walk back and hop in your cab'], goal: 3, unit: 'step', reward: 15 },
+  { id: 'country', icon: 'wheat', text: ['Take a fare out to the countryside', 'Bring a fare back into town'], goal: 2, unit: 'step', reward: 15 },
+  { id: 'style', icon: 'sparkle', text: ['Earn 2 Stylish! tips: drift during rides'], goal: 2, unit: 'count', reward: 15 },
+  { id: 'shift-cash', icon: 'coin', text: ['Earn $150 more this shift'], goal: 150, unit: 'money', reward: 20 },
+  { id: 'second-upgrade', icon: 'star', text: ['Buy a second upgrade', 'Pick up a parcel customer at the Post Office', 'Last fare of the day!'], goal: 3, unit: 'step', reward: 0 },
 ];
+
+/** Objective steps that are about giving rides: the card adds a ride-state hint under them. */
+export function ridesStep(id: ObjectiveId, progress: number): boolean {
+  if (id === 'drift' || id === 'stroll') return false;
+  if (id === 'upgrade' || id === 'second-upgrade') return progress >= 1;
+  return true;
+}
+
+/** What the cab is doing right now, for the card's hint line. */
+export interface RideState { aboard: boolean; waiting: boolean; pickup: string; dest: string }
+
+/** Ride-state hint: always matches the cab (never "drop them off" with nobody aboard). */
+export function rideHint(def: ObjectiveDef | null, progress: number, r: RideState): string {
+  if (!def || !ridesStep(def.id, progress)) return '';
+  if (r.aboard) return r.dest ? `Drop them at the ${r.dest}` : 'Drop them at the stop';
+  if (r.waiting && r.pickup) return `Pick up the passenger at the ${r.pickup}`;
+  return 'Pick up the next passenger';
+}
 
 export const COUNTRY_STOPS: readonly string[] = ['Mill', 'Farm', 'Orchard', 'Chapel'];
 /** Three drift boosts, each within this many seconds of the last (a slalom chain), also earn style. */
@@ -82,11 +102,11 @@ export class Objectives {
     return this.index >= OBJECTIVES.length;
   }
 
-  /** Current line for the card: multi-step objectives show their step, first fare its ride phase. */
-  line(aboard: boolean): string {
+  /** Current line for the card: multi-step objectives show their step (ride state is the hint's job). */
+  get line(): string {
     const def = this.active;
     if (!def) return 'Shift complete!';
-    const i = def.unit === 'step' ? this.progress : def.id === 'first-fare' && aboard ? 1 : 0;
+    const i = def.unit === 'step' ? this.progress : 0;
     return def.text[Math.min(def.text.length - 1, i)] ?? '';
   }
 

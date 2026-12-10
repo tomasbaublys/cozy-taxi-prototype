@@ -1,5 +1,6 @@
 import { UI_ATTR } from '../core/Input';
 import type { ShiftStats } from '../game/Objectives';
+import { type IconName, icon } from './Icons';
 
 const fmtTime = (s: number): string => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 
@@ -17,14 +18,14 @@ export class ShiftComplete {
     this.el.addEventListener('pointerdown', (e) => e.stopPropagation());
     const card = document.createElement('div');
     card.className = 'modal-card';
-    card.innerHTML = '<div class="done-badge">🚕</div><h2>Shift complete!</h2><p>The whole town got home safe.</p>';
+    card.innerHTML = `<div class="done-badge">${icon('star')}</div><h2>Shift complete!</h2><p>The whole town got home safe.</p>`;
     this.stats.className = 'done-stats';
     const keep = document.createElement('button');
     keep.className = 'm-btn primary';
     keep.textContent = 'Keep driving';
     const replay = document.createElement('button');
     replay.className = 'm-btn';
-    replay.textContent = '↺  Replay from start';
+    replay.innerHTML = `${icon('reset')} Replay from start`;
     card.append(this.stats, keep, replay);
     this.el.appendChild(card);
     parent.appendChild(this.el);
@@ -36,13 +37,13 @@ export class ShiftComplete {
   }
 
   show(s: ShiftStats): void {
-    const rows: [string, string][] = [
-      ['🙋 Rides', String(s.rides)],
-      ['💬 Tips', `$${Math.round(s.tips)}`],
-      ['💨 Best drift', `${s.bestDrift.toFixed(1)} s`],
-      ['⏱ Shift time', fmtTime(s.time)],
+    const rows: [IconName, string, string][] = [
+      ['hail', 'Rides', String(s.rides)],
+      ['chat', 'Tips', `$${Math.round(s.tips)}`],
+      ['drift', 'Best drift', `${s.bestDrift.toFixed(1)} s`],
+      ['clock', 'Shift time', fmtTime(s.time)],
     ];
-    this.stats.innerHTML = rows.map(([k, v]) => `<div><span>${k}</span><b>${v}</b></div>`).join('');
+    this.stats.innerHTML = rows.map(([ic, k, v]) => `<div><span>${icon(ic)}${k}</span><b>${v}</b></div>`).join('');
     this.setOpen(true);
   }
 

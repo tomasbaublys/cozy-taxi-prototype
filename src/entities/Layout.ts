@@ -15,17 +15,51 @@ export interface RoadDef {
   /** Center line start / end (axis-aligned). */
   x0: number; z0: number; x1: number; z1: number;
   width: number;
+  /** Town roads are asphalt; countryside lanes are gravel (no centre line). */
+  surface?: 'asphalt' | 'gravel';
 }
+/** Ring road through the countryside stops (inside the wall's rounded corners). */
+export const RING = 66;
 export const ROADS: readonly RoadDef[] = [
   { x0: 12, z0: -HALF, x1: 12, z1: HALF, width: 7 },
   { x0: -HALF, z0: -6, x1: HALF, z1: -6, width: 7 },
+  // Cottage Lane: the cab starts parked on it at the taxi stand, beside the player's cottage.
+  { x0: -0.5, z0: -6, x1: -0.5, z1: RING, width: 5 },
+  { x0: -RING, z0: RING, x1: RING, z1: RING, width: 5, surface: 'gravel' },
+  { x0: -RING, z0: -RING, x1: RING, z1: -RING, width: 5, surface: 'gravel' },
+  { x0: RING, z0: -RING, x1: RING, z1: RING, width: 5, surface: 'gravel' },
+  { x0: -RING, z0: -RING, x1: -RING, z1: RING, width: 5, surface: 'gravel' },
 ];
+/** Taxi stand on the lane's east shoulder just ahead of the driver door, in the opening frame. */
+export const TAXI_STAND = { x: 2.55, z: 2.8, rotY: Math.PI / 2 };
+/** Round cobbled town square over the main crossroads (painted; clear of the start garden). */
+export const TOWN_SQUARE = { x: 12, z: -6, half: 6.2, r: 6.2 };
 export const ROAD_RECTS: readonly AABB[] = ROADS.map((r) => ({
   minX: Math.min(r.x0, r.x1) - (r.x0 === r.x1 ? r.width / 2 : 0),
   maxX: Math.max(r.x0, r.x1) + (r.x0 === r.x1 ? r.width / 2 : 0),
   minZ: Math.min(r.z0, r.z1) - (r.z0 === r.z1 ? r.width / 2 : 0),
   maxZ: Math.max(r.z0, r.z1) + (r.z0 === r.z1 ? r.width / 2 : 0),
 }));
+
+/**
+ * Animals (hens, pigs) never stand on a road: pushes the point out of every road strip (plus a
+ * margin) through its nearest edge. Returns true if it moved.
+ */
+export function keepOffRoad(p: { x: number; z: number }, pad = 0.7): boolean {
+  let moved = false;
+  for (const r of ROAD_RECTS) {
+    const minX = r.minX - pad;
+    const maxX = r.maxX + pad;
+    const minZ = r.minZ - pad;
+    const maxZ = r.maxZ + pad;
+    if (p.x <= minX || p.x >= maxX || p.z <= minZ || p.z >= maxZ) continue;
+    const exits = [p.x - minX, maxX - p.x, p.z - minZ, maxZ - p.z];
+    const k = exits.indexOf(Math.min(...exits));
+    if (k === 0) p.x = minX; else if (k === 1) p.x = maxX; else if (k === 2) p.z = minZ; else p.z = maxZ;
+    moved = true;
+  }
+  return moved;
+}
 
 /** Every pickup / drop-off zone plus the garage pad: must stay collider-free. */
 export const ZONES = [...SPOTS, FIRST_SPOT].map((s) => ({ x: s.x, z: s.z, r: ZONE_RADIUS }))
@@ -54,25 +88,27 @@ export const GARDENS: readonly Garden[] = [
     // Contents packed into the strip the portrait spawn frame shows (x 3.2..5.7).
     items: [it('VegPatch', 4.7, -0.3), it('VegPatch', 4.7, 1.1), it('FlowerBed', 3.75, 2.9, Math.PI / 2),
       it('Tree_Round', 5.3, 3.7, 0.6, 0.75), it('Bush', 6.9, -0.8, 0, 0.8)] },
-  { rect: rect(1.5, 4.5, 14.5, 19), gateX: 3, hens: 2,
-    items: [it('VegPatch', 3, 18.2), it('FlowerBed', 3, 16.6)] },
+  { rect: rect(3, 7.5, 14.5, 20.5), gateX: 5, hens: 2,
+    items: [it('VegPatch', 5.25, 19.4), it('FlowerBed', 5.25, 17.4)] },
   { rect: rect(-12, -7.5, 24, 29), gateX: -9, hens: 3,
     items: [it('VegPatch', -9.75, 27.9), it('VegPatch', -9.75, 26.6), it('FlowerBed', -11.4, 25.3, Math.PI / 2)] },
-  { rect: rect(0, 4.5, 34, 39), gateX: 2, hens: 2,
-    items: [it('VegPatch', 2.25, 37.9), it('FlowerBed', 1.1, 35.4), it('Bush', 3.8, 35.1, 1, 0.8)] },
+  { rect: rect(3, 7.5, 29.5, 34.5), gateX: 5, hens: 2,
+    items: [it('VegPatch', 5.25, 33.4), it('FlowerBed', 4.1, 31.2), it('Bush', 6.8, 30.9, 1, 0.8)] },
   { rect: rect(-12, -7.5, 44, 49), gateX: -9, hens: 3,
     items: [it('VegPatch', -9.75, 47.9), it('VegPatch', -9.75, 46.6), it('Tree_Round', -11.2, 45, 0, 0.7)] },
 ];
 
 /** Free-range hens (outside gardens): home centre + radius. */
 export const HEN_FLOCKS = [
-  { x: -1.9, z: 2.6, r: 0.8, n: 2 }, // front-right of the cab
-  { x: 0.4, z: 4.8, r: 1.2, n: 3 }, // right in its path: the first drive scatters them
-  { x: -4.5, z: 20.5, r: 2.2, n: 3 },
+  { x: -5, z: 3.6, r: 1, n: 4 }, // on the grass front-right of the cab: the first drive startles them
+  { x: -6.2, z: 19.5, r: 1.8, n: 3 },
   { x: -15, z: 40, r: 2.5, n: 3 },
-  { x: -58, z: 62, r: 2.5, n: 3 }, // by the farm stop
-  { x: 58, z: -58, r: 2, n: 2 }, // by the mill stop
+  { x: -46.5, z: 73.5, r: 2.2, n: 3 }, // beside the Farm
+  { x: 61.2, z: -55.5, r: 1.2, n: 2 }, // beside the Mill
 ];
+
+/** Pigs beside the Farm: they wander, snort and scatter like the hens. */
+export const PIG_HERD = { x: -64.5, z: 74, r: 2.4, n: 4 };
 
 export interface Ellipse { x: number; z: number; rx: number; rz: number }
 export const POND = {
@@ -87,16 +123,15 @@ export const HEDGES: readonly AABB[] = [
   rect(-33, -27, 35, 35.8), // behind the west shop
   rect(31.5, 36.5, 36.5, 37.3), // behind the east shop
   rect(16.5, 24, 12, 12.8), // behind the shop by the garage
-  rect(-19.8, -19, -21, -10.5), // along the west row (stops short of the road)
 ];
 
 export const PATHS: ReadonlyArray<ReadonlyArray<readonly [number, number]>> = [
   [[4.2, -1.5], [4.4, -2.5]],
   [[-33, -2.5], [-33.5, 2], [-34, 7.5], [-37, 10.5], [-42, 11], [-47, 9.5], [-49.5, 5], [-48.5, 0.5], [-46, -2.5]],
-  [[-9, 24], [-11, 20], [-14, 16], [-15, 11], [-13.5, 6]],
+  [[-9, 24], [-11, 20], [-14, 16], [-15, 11], [-15, 5]],
   [[-9, 44], [-12, 40], [-13, 34], [-10.5, 29.2]],
-  [[2, 34], [1, 30], [-1.5, 25], [-2, 20.5]],
-  [[3, 14.5], [4, 11], [6.5, 10], [8.5, 9.6]],
+  [[5, 29.5], [3.6, 28.2], [2.2, 28]],
+  [[5, 14.5], [3.6, 12.8], [2.2, 12.5]],
   [[-31, 15], [-27, 20], [-24, 26], [-25, 31]],
 ];
 
@@ -127,7 +162,7 @@ export function inWater(x: number, z: number): boolean {
 export interface Plant extends Item { half: number }
 /** Hand-placed plants (the opening frame); the groves fill in around everything else. */
 export const EXTRA_PLANTS: readonly Plant[] = [
-  { name: 'Tree_Round', x: -4.4, z: 0.6, rotY: 1.2, s: 1, half: 0.75 },
+  { name: 'Tree_Round', x: -7, z: 1.6, rotY: 1.2, s: 1, half: 0.75 },
 ];
 const PLANT_HALF: Record<string, number> = { Tree_Round: 0.75, Tree_Pine: 0.8, Tree_Oval: 0.6, Bush: 0.6 };
 /** Minimum gap between colliders so the cab (r = 1 m) can never wedge between two. */

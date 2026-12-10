@@ -25,6 +25,15 @@ export class CameraRig {
   private shakeAmp = 0;
   private punchK = 0;
   private readonly shakeOff = new THREE.Vector3();
+  /** Smoothed camera position (shake + intro swoop are applied on top of it). */
+  private readonly base = new THREE.Vector3();
+  /** Intro swoop: 0 → 1 glide from a high view over the town down to the normal framing. */
+  private swoopK = 1;
+  private swoopDur = 1;
+  private swoopFast = false;
+  private readonly swoopPos = new THREE.Vector3();
+  private readonly swoopLook = new THREE.Vector3();
+  private readonly look = new THREE.Vector3();
 
   private readonly screenUp: { x: number; z: number };
   private readonly screenRight: { x: number; z: number };
@@ -64,8 +73,32 @@ export class CameraRig {
     this.lookAhead.set(0, 0, 0);
     this.footBlend = this.footTarget;
     this.blendedOffset.lerpVectors(this.offset, this.footOffset, this.footBlend);
-    this.camera.position.copy(target).add(this.blendedOffset);
+    this.base.copy(target).add(this.blendedOffset);
+    this.camera.position.copy(this.base);
     this.camera.lookAt(target);
+  }
+
+  /**
+   * Opening shot: start high over the town looking at `look`, glide down to the normal framing
+   * over `seconds` (same yaw throughout, so drag directions never flip).
+   */
+  introSwoop(from: THREE.Vector3, look: THREE.Vector3, seconds: number): void {
+    this.swoopPos.copy(from);
+    this.swoopLook.copy(look);
+    this.swoopDur = seconds;
+    this.swoopK = 0;
+    this.swoopFast = false;
+    this.camera.position.copy(from);
+    this.camera.lookAt(look);
+  }
+
+  /** First touch during the swoop: finish it quickly instead of making the player wait. */
+  skipSwoop(): void {
+    this.swoopFast = true;
+  }
+
+  get swooping(): boolean {
+    return this.swoopK < 1;
   }
 
   update(dt: number, target: THREE.Vector3, velocity: THREE.Vector3, speedRatio: number): void {
@@ -88,16 +121,23 @@ export class CameraRig {
     this.blendedOffset.lerpVectors(this.offset, this.footOffset, ease);
     this.desiredPos.copy(this.blendedOffset).multiplyScalar(this.zoom).add(this.focus);
 
-    const p = this.camera.position;
-    p.sub(this.shakeOff); // shake is a pure offset on top of the smoothed position
+    const p = this.base;
     p.x = damp(p.x, this.desiredPos.x, 9, dt);
     p.y = damp(p.y, this.desiredPos.y, 4, dt);
     p.z = damp(p.z, this.desiredPos.z, 9, dt);
     this.shakeAmp = damp(this.shakeAmp, 0, 9, dt);
     const a = this.shakeAmp * 0.45;
     this.shakeOff.set((Math.random() - 0.5) * a, (Math.random() - 0.5) * a * 0.5, (Math.random() - 0.5) * a);
-    this.camera.lookAt(this.focus);
-    p.add(this.shakeOff);
+    this.camera.position.copy(p).add(this.shakeOff);
+    this.look.copy(this.focus);
+    if (this.swoopK < 1) {
+      this.swoopK = Math.min(1, this.swoopK + dt / (this.swoopFast ? 0.45 : this.swoopDur));
+      const k = this.swoopK;
+      const e = k * k * k * (k * (k * 6 - 15) + 10); // smootherstep
+      this.camera.position.lerpVectors(this.swoopPos, this.camera.position, e);
+      this.look.lerpVectors(this.swoopLook, this.focus, e);
+    }
+    this.camera.lookAt(this.look);
   }
 
   /** Ground point the camera looks at (target + look-ahead): shadows are centred here. */

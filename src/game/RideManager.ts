@@ -15,10 +15,7 @@ export type RideMode = 'NoPassenger' | 'Waiting' | 'PickingUp' | 'Riding' | 'Dro
 
 export const ZONE_RADIUS = 6;
 const STOP_SPEED = 5 / 3.6;
-/**
- * Entering the active zone below this auto-brakes the cab to a stop (same feel as Exit).
- * Set above the assist cap (35 km/h), so any assisted approach stops instead of orbiting.
- */
+/** Entering the zone below this auto-brakes to a stop; above the 35 km/h assist cap, so no orbiting. */
 export const AUTO_BRAKE_SPEED = 45 / 3.6;
 /** Target assist ramps in from this distance (full at ASSIST_FULL): lower top speed, tighter steering. */
 export const ASSIST_START = 15;
@@ -27,8 +24,8 @@ const RING_TIME = 0.6;
 const RESPAWN_DELAY = 1.2;
 const DROP_HOLD_TIME = 0.5; // cab held only until the passenger clears the door
 const MIN_PICKUP_DIST = 18;
-/** Destinations at least this far (m): 15–30 s of driving at the calm base speed. */
-const MIN_RIDE_DIST = 90;
+/** Destinations at least this far (m): 15–30 s of driving (the named town is compact, hence 75). */
+const MIN_RIDE_DIST = 75;
 const FAR = 1e5;
 
 /**
@@ -53,6 +50,8 @@ export class RideManager {
   isGuidanceTarget = true;
   /** Optional destination picker (objectives steer the next fare, e.g. to the countryside). */
   pickDest: ((from: Spot) => number | null) | null = null;
+  /** Optional pickup picker (objectives: "a parcel customer at the Post Office"); null = random. */
+  pickPickup: (() => number | null) | null = null;
   private readonly tracker = new RideTracker();
 
   private timer = 0;
@@ -78,8 +77,14 @@ export class RideManager {
     colliders.push(this.passengerBox);
   }
 
-  get destName(): string {
-    return this.dest?.name ?? '';
+  get destName(): string { return this.dest?.name ?? ''; }
+  get pickupName(): string { return this.pickup?.name ?? ''; }
+
+  /** Objective wants the waiting fare elsewhere (Post Office): only while Waiting, never mid-approach. */
+  relocateWaiting(index: number): void {
+    const spot = SPOTS[index];
+    if (this.mode !== 'Waiting' || !spot || spot === this.pickup || this.braking) return;
+    this.spawnPassenger(spot);
   }
 
   /** Cab must stay put while someone climbs in / out. */
@@ -112,7 +117,7 @@ export class RideManager {
           // First fare appears the moment the player gets in, close and on screen.
           if (this.player.isDriving) this.spawnPassenger(FIRST_SPOT);
         } else if (this.timer >= RESPAWN_DELAY && this.passenger.isHidden) {
-          const i = pickSpot(cab.x, cab.z, MIN_PICKUP_DIST, this.lastDest);
+          const i = this.pickPickup?.() ?? pickSpot(cab.x, cab.z, MIN_PICKUP_DIST, this.lastDest);
           const spot = SPOTS[i];
           if (spot) this.spawnPassenger(spot);
         }

@@ -12,8 +12,9 @@ import { Taxi } from '../entities/Taxi';
 import { CoreLoop } from '../game/CoreLoop';
 import { driverIntent } from '../game/Approach';
 import { PlayerState } from '../game/PlayerState';
-import { Shift } from '../game/Shift';
+import { INTRO_SWOOP, Shift } from '../game/Shift';
 import { DriveFx } from '../game/DriveFx';
+import { Weather } from '../game/Weather';
 import { WorldFx } from '../game/WorldFx';
 import { ActionButtons } from '../ui/ActionButtons';
 import { DebugHud } from '../ui/DebugHud';
@@ -51,6 +52,7 @@ export class Game {
   private readonly wheelR = new THREE.Vector3();
   private dustAccumulator = 0;
   private readonly world: WorldFx;
+  private readonly weather: Weather;
   private readonly driveFx: DriveFx;
   private readonly shift: Shift;
   private readonly pause: PauseMenu;
@@ -60,8 +62,9 @@ export class Game {
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
-    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.05;
+    // ACES plus a touch of saturation / contrast (CustomToneMapping, see Lighting.ts): crisper on big screens.
+    this.renderer.toneMapping = THREE.CustomToneMapping;
+    this.renderer.toneMappingExposure = 0.93;
     container.appendChild(this.renderer.domElement);
 
     this.cameraRig = new CameraRig(9 / 16);
@@ -69,6 +72,7 @@ export class Game {
     this.arena = buildArena();
     this.playerState = new PlayerState(this.player, this.taxi, this.arena.colliders);
     this.world = new WorldFx(this.arena, this.taxi, this.player);
+    this.weather = new Weather(this.scene, this.lighting.sun, this.world.burst);
     this.driveFx = new DriveFx(this.taxi, this.cameraRig, this.world.burst, container);
 
     this.input = new Input(container);
@@ -84,12 +88,13 @@ export class Game {
     this.driveFx.onDriftEnd = (s, boosted) => this.shift.driftEnded(s, boosted);
     this.input.onFirstInput = () => {
       this.shift.firstInput();
+      this.cameraRig.skipSwoop();
       sfx.unlock();
     };
     sfx.installAutoUnlock(); // first tap / click / key creates + resumes the AudioContext
 
     this.scene.add(
-      this.arena.group, this.taxi.rig.root, this.player.root,
+      this.arena.group, this.weather.root, this.taxi.rig.root, this.player.root,
       this.skids.mesh, this.dust.mesh, this.world.burst.mesh, this.driveFx.lines.mesh, this.enterRing.marker,
     );
 
@@ -100,6 +105,8 @@ export class Game {
     this.player.place(1.5, -4.5, 0);
     this.cameraRig.setOnFoot(true);
     this.cameraRig.snapTo(this.player.position);
+    // Fresh intro: the title lingers while the camera glides down over the town to the player.
+    if (this.shift.introActive) this.cameraRig.introSwoop(new THREE.Vector3(-2, 64, -14), new THREE.Vector3(-2, 0, 24), INTRO_SWOOP);
 
     window.addEventListener('resize', this.resize);
     window.visualViewport?.addEventListener('resize', this.resize);
@@ -181,6 +188,7 @@ export class Game {
     this.world.update(dt, this.cameraRig.camera, driving);
     this.driveFx.update(dt, driving, this.viewW, this.viewH);
     this.lighting.follow(this.cameraRig.focusPoint);
+    this.weather.update(dt, this.cameraRig.focusPoint, this.taxi);
     this.joystick.update();
     this.enterRing.update(dt, this.cameraRig.camera, this.viewW, this.viewH);
     this.buttons.update();

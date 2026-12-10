@@ -12,6 +12,7 @@
     "playthrough": "node scripts/playthrough.mjs"
   },
   "dependencies": {
+    "@fontsource-variable/fredoka": "^5.3.1",
     "three": "^0.187.0"
   },
   "devDependencies": {

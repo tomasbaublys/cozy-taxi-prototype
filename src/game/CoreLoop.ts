@@ -9,11 +9,12 @@ import { Sparkles } from '../entities/Sparkles';
 import type { Taxi } from '../entities/Taxi';
 import { CashHud } from '../ui/CashHud';
 import { EdgeIndicator } from '../ui/EdgeIndicator';
+import type { IconName } from '../ui/Icons';
 import { ProgressRing } from '../ui/ProgressRing';
 import { UpgradePanel } from '../ui/UpgradePanel';
 import { Economy } from './Economy';
 import { GARAGE_POS, GARAGE_RADIUS, GarageZone } from './GarageZone';
-import type { ObjectiveEvent } from './Objectives';
+import type { ObjectiveEvent, RideState } from './Objectives';
 import type { PlayerState } from './PlayerState';
 import { RideManager, ZONE_RADIUS } from './RideManager';
 import type { Spot } from './RideSpots';
@@ -48,7 +49,9 @@ export class CoreLoop {
   garageMode: 'off' | 'nudge' | 'goal' = 'nudge';
   /** Objective place to guide to (between fares), or null. */
   place: THREE.Vector3 | null = null;
-  placeIcon = '🥐';
+  placeIcon: IconName = 'croissant';
+  /** Name shown under the place badge ("Bakery"). */
+  placeName = '';
   /** Game events for objectives / stats. */
   onEvent: ((e: ObjectiveEvent) => void) | null = null;
   private lastMode = '';
@@ -85,7 +88,7 @@ export class CoreLoop {
       this.onEvent?.({ type: 'deliver', dest: this.ride.destName, tip: pay.tip, tags: pay.tags });
       this.onEvent?.({ type: 'earn', amount: pay.fare + pay.tip });
       this.garageNudge = true;
-      if (this.camera) this.cash.payout(pay, at, this.camera, this.viewW, this.viewH);
+      if (this.camera) this.cash.payout(pay, at, this.camera, this.viewW, this.viewH, this.ride.destName);
     };
     this.panel.onBuy = (id) => this.buy(id);
     this.panel.onClose = () => this.garageZone.close();
@@ -118,6 +121,18 @@ export class CoreLoop {
   /** The objective place is the guidance target (no fare aboard, garage not guided). */
   private get placeGuided(): boolean {
     return this.place !== null && !this.aboard && !this.garageGuided;
+  }
+
+  /** Ride phase + stop names for the objective card's hint line. */
+  get rideState(): RideState {
+    return { aboard: this.aboard, waiting: this.ride.mode === 'Waiting', pickup: this.ride.pickupName, dest: this.ride.destName };
+  }
+
+  /** Objectives can choose where the next passenger waits (null = random); moves a waiting one. */
+  set pickupPicker(pick: (() => number | null) | null) {
+    this.ride.pickPickup = pick;
+    const i = pick?.();
+    if (i !== undefined && i !== null) this.ride.relocateWaiting(i);
   }
 
   /** Objectives can steer the next fare's destination (null = random). */
@@ -170,19 +185,20 @@ export class CoreLoop {
     // On foot the objective place keeps its badge (the arrow is a driving aid).
     const placeOnFoot = !driving && this.place !== null && !RouteArrow.onScreen(this.place, camera, this.scratch);
     const variant = toGarage || toPlace || placeOnFoot ? 'garage' : pickup ? 'pickup' : 'dropoff';
-    const icon = toGarage ? '🔧' : toPlace || placeOnFoot ? this.placeIcon : pickup ? '🙋' : '🏁';
+    const icon: IconName = toGarage ? 'wrench' : toPlace || placeOnFoot ? this.placeIcon : pickup ? 'hail' : 'flag';
+    const label = toGarage ? 'Garage' : toPlace || placeOnFoot ? this.placeName : pickup ? ride.pickupName : ride.destName;
     this.edge.update((driving && target !== null && this.routeArrow.targetOffScreen) || placeOnFoot,
-      (placeOnFoot ? this.place : target) ?? GARAGE_POS, icon, variant, camera, w, h);
+      (placeOnFoot ? this.place : target) ?? GARAGE_POS, icon, variant, camera, w, h, label);
     if (this.place) this.placeBeacon.place(this.place.x, this.place.z);
     this.placeBeacon.setVisible(this.place !== null);
     this.placeBeacon.update(dt, false, !toPlace && driving);
     // Garage affordable but not the main target: small badge only, when the garage is off-screen.
     const badge = driving && !toGarage && this.garageMode !== 'off' && this.economy.canAffordAny() && !RouteArrow.onScreen(GARAGE_POS, camera, this.scratch);
-    this.garageBadge.update(badge, GARAGE_POS, '🔧', 'garage', camera, w, h);
+    this.garageBadge.update(badge, GARAGE_POS, 'wrench', 'garage', camera, w, h);
     const taxiOff = !driving && !RouteArrow.onScreen(this.taxi.position, camera, this.scratch);
-    this.taxiBadge.update(taxiOff, this.taxi.position, '🚕', 'taxi', camera, w, h);
+    this.taxiBadge.update(taxiOff, this.taxi.position, 'taxi', 'taxi', camera, w, h);
     this.rideRing.update(
-      ride.ringVisible, ride.progress, !ride.filling, pickup ? '🙋' : '🏁', pickup ? 'pickup' : 'dropoff',
+      ride.ringVisible, ride.progress, !ride.filling, pickup ? 'hail' : 'flag', pickup ? 'pickup' : 'dropoff',
       ride.ringAnchor(this.ringPos), camera, w, h,
     );
 

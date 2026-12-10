@@ -6,16 +6,23 @@ import { IntroOverlay } from '../ui/IntroOverlay';
 import { ObjectiveCard } from '../ui/ObjectiveCard';
 import { ShiftComplete } from '../ui/ShiftComplete';
 import type { CoreLoop } from './CoreLoop';
-import { COUNTRY_STOPS, OBJECTIVES, type ObjectiveEvent, Objectives, type WorldState } from './Objectives';
+import { COUNTRY_STOPS, OBJECTIVES, type ObjectiveEvent, Objectives, type WorldState, rideHint } from './Objectives';
 import type { PlayerState } from './PlayerState';
-import { SPOTS, type Spot } from './RideSpots';
+import { SPOTS, type Spot, spotIndex } from './RideSpots';
 
 /**
- * Stroll objective: the roadside by the Bakery stop, then the pond's dry south-east bank ~25 m west
- * (east of the stream at x = -41). Open ground all the way: the west row ends short of the road.
+ * Stroll objective: park at the Bakery stop, then walk ~15 m west over open grass (south of the
+ * bakery's lot, east of the stream) to the duck pond's south-east bank, feed them, walk back.
  */
-export const STROLL_PLACES = [new THREE.Vector3(-12, 0, -3.5), new THREE.Vector3(-36.5, 0, -1)] as const;
-const PLACE_ICONS = ['🥐', '🦆'] as const;
+export const STROLL_PLACES = [new THREE.Vector3(-21, 0, -1.2), new THREE.Vector3(-35.2, 0, 1.6)] as const;
+/** Standing by the pond this long feeds the ducks (a small cosy beat, not a wait). */
+const FEED_TIME = 2.5;
+const PLACE_ICONS = ['croissant', 'duck'] as const;
+const PLACE_NAMES = ['Bakery', 'Ducks'] as const;
+/** Intro camera glide over the town; the drag hint waits for it (first touch skips it). */
+export const INTRO_SWOOP = 2.2;
+/** Title stays up this long (it lingers ~2 s past the swoop unless the player is already moving). */
+const TITLE_TIME = 4.4;
 /** On foot within this of each stroll place: hopping out by the Bakery is enough (walking 2 m more
  * toward it would cross the cab's door ring and re-enter); the ducks need the actual walk. */
 const PLACE_RADIUS = [8, 2.6] as const;
@@ -40,6 +47,8 @@ export class Shift {
   private afterIntroT = -1;
   private lastMode = '';
   private saveT = 0;
+  private pickupFor = '';
+  private feedT = 0;
   /** Measured seconds per completed objective (this session). */
   readonly times: number[] = [];
 
@@ -72,6 +81,11 @@ export class Shift {
   static restart(loop: CoreLoop): void {
     loop.economy.reset();
     location.reload();
+  }
+
+  /** Fresh shift: the intro (title, swoop, hints) is still to play. */
+  get introActive(): boolean {
+    return !this.objectives.introDone;
   }
 
   get paused(): boolean {
@@ -111,16 +125,29 @@ export class Shift {
     }
     if (o.is('drift') && this.player.acceptsDriveInput && this.taxi.isDrifting) this.event({ type: 'drift', dt });
     const place = o.is('stroll') ? STROLL_PLACES[o.progress] ?? null : null;
-    if (place && mode === 'OnFoot' && this.walker.position.distanceTo(place) < (PLACE_RADIUS[o.progress] ?? 2.6)) {
-      this.event({ type: 'atPlace', place: o.progress });
-    }
+    // Hopping out at the Bakery (step 0 → 1 happens one step later) and walking to the ducks.
+    const atBakery = o.progress === 0 && this.taxi.position.distanceTo(STROLL_PLACES[0]) < 12;
+    this.player.stayLocked = o.is('stroll') && (o.progress === 1 || atBakery);
+    const there = place !== null && mode === 'OnFoot' && this.walker.position.distanceTo(place) < (PLACE_RADIUS[o.progress] ?? 2.6);
+    this.feedT = there && o.progress === 1 ? this.feedT + dt : 0;
+    if (there && (o.progress !== 1 || this.feedT >= FEED_TIME)) this.event({ type: 'atPlace', place: o.progress });
 
     const loop = this.loop;
     const buying = (o.is('upgrade') || o.is('second-upgrade')) && o.progress < 1;
     loop.garageMode = o.done ? 'nudge' : buying ? 'goal' : 'off';
     loop.place = o.introDone ? place : null;
-    loop.placeIcon = PLACE_ICONS[o.progress] ?? '🥐';
-    loop.destPicker = o.is('country') ? (o.progress === 0 ? countryPick : townPick) : null;
+    loop.placeIcon = PLACE_ICONS[o.progress] ?? 'croissant';
+    loop.placeName = PLACE_NAMES[o.progress] ?? '';
+    // Place-named steps steer the ride: a patient to the Hospital, a parcel customer at the Post Office.
+    loop.destPicker = o.is('country') ? (o.progress === 0 ? countryPick : townPick)
+      : o.is('upgrade') && o.progress === 1 ? hospitalPick : null;
+    const parcel = o.is('second-upgrade') && o.progress === 1 && !loop.aboard;
+    const pickupFor = parcel ? 'Post Office' : '';
+    if (pickupFor !== this.pickupFor) {
+      this.pickupFor = pickupFor;
+      const i = spotIndex(pickupFor);
+      loop.pickupPicker = i >= 0 ? () => i : null;
+    }
 
     if (this.saveT > 0 && (this.saveT -= dt) <= 0) this.save();
   }
@@ -146,7 +173,8 @@ export class Shift {
       label = `$${eco.cash}/$${price}`;
       ratio = eco.cash / price;
     }
-    this.card.set(o.introDone && !o.done, def?.icon ?? '🏁', o.line(this.loop.aboard), `${o.index + 1}/${OBJECTIVES.length}`, label, ratio);
+    const hint = this.feedT > 0 ? 'Feeding the ducks…' : rideHint(def, o.progress, this.loop.rideState);
+    this.card.set(o.introDone && !o.done, def?.icon ?? 'flag', o.line, hint, `${o.index + 1}/${OBJECTIVES.length}`, label, ratio);
     this.card.update();
   }
 
@@ -154,18 +182,18 @@ export class Shift {
     const t = this.clock;
     const mode = this.player.mode;
     const moved = this.firstInputAt >= 0;
-    this.intro.showTitle(t < 4.5 && !(moved && t > this.firstInputAt + 1.2) && mode === 'OnFoot');
-    this.intro.showFinger(mode === 'OnFoot' && !this.player.inZone);
-    this.intro.setLine(
-      mode === 'OnFoot' ? (this.player.inZone ? 'Wait by the door to hop in' : 'Drag to walk to your taxi 🚕')
-        : mode === 'Entering' ? 'Hopping in…' : 'Drag where you want to drive',
-    );
+    const hints = moved || t >= INTRO_SWOOP; // the drag hint waits for the opening glide
+    this.intro.showTitle(t < TITLE_TIME && !(moved && t > this.firstInputAt + 1.2) && mode === 'OnFoot');
+    this.intro.showFinger(hints && mode === 'OnFoot' && !this.player.inZone);
+    if (!hints) this.intro.setLine('');
+    else if (mode === 'OnFoot') this.intro.setLine(this.player.inZone ? 'Wait by the door to hop in' : 'Drag to walk to your taxi', this.player.inZone ? undefined : 'taxi');
+    else this.intro.setLine(mode === 'Entering' ? 'Hopping in…' : 'Drag where you want to drive');
     if (mode !== 'Driving') return;
     this.introDriveT += dt;
     if (!this.loop.passengerInView(camera) && this.introDriveT < INTRO_DRIVE_MAX) return;
     this.objectives.startShift(this.world);
     this.intro.hideAll();
-    this.intro.setLine('A passenger! Go pick them up 🙋');
+    this.intro.setLine('A passenger at the Café! Go pick them up', 'hail');
     this.afterIntroT = 0;
     console.log(`[intro] done at ${t.toFixed(1)}s (first input ${this.firstInputAt.toFixed(1)}s)`);
     this.save();
@@ -198,6 +226,11 @@ function townPick(from: Spot): number | null {
   const options = SPOTS.map((s, i) => ({ s, i }))
     .filter(({ s }) => !COUNTRY_STOPS.includes(s.name) && Math.hypot(s.x - from.x, s.z - from.z) > 40);
   return options[Math.floor(Math.random() * options.length)]?.i ?? null;
+}
+
+/** "Take a patient to the Hospital" (any other pickup; from the Hospital itself, a random fare). */
+function hospitalPick(from: Spot): number | null {
+  return from.name === 'Hospital' ? null : spotIndex('Hospital');
 }
 
 /** Next fare goes to the countryside stop farthest from the pickup: a proper trip out of town. */

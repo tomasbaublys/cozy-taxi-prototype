@@ -1,9 +1,10 @@
 import { UI_ATTR } from '../core/Input';
 import { sfx } from '../core/Sfx';
+import { icon } from './Icons';
 
 const MUTE_KEY = 'cozy-taxi.muted';
 
-/** Small ⏸ button under the cash counter → panel with sound on/off, reset progress (confirm), resume. */
+/** Small pause button under the cash counter → panel with sound on/off, reset progress (confirm), resume. */
 export class PauseMenu {
   private readonly btn = document.createElement('button');
   private readonly panel = document.createElement('div');
@@ -17,14 +18,14 @@ export class PauseMenu {
     sfx.muted = localStorage.getItem(MUTE_KEY) === '1';
     this.btn.className = 'pause-btn';
     this.btn.type = 'button';
-    this.btn.textContent = '⏸';
+    this.btn.innerHTML = icon('pause');
     this.btn.setAttribute('aria-label', 'Pause');
     this.panel.className = 'modal pause-panel';
     this.panel.innerHTML = '<div class="modal-card"><h2>Paused</h2></div>';
     const card = this.panel.firstElementChild as HTMLElement;
     const resume = document.createElement('button');
     resume.className = 'm-btn primary';
-    resume.textContent = '▶  Resume';
+    resume.innerHTML = `${icon('play')} Resume`;
     this.soundBtn.className = 'm-btn';
     this.resetBtn.className = 'm-btn danger';
     card.append(resume, this.soundBtn, this.resetBtn);
@@ -64,8 +65,8 @@ export class PauseMenu {
   private render(): void {
     window.clearTimeout(this.confirmTimer);
     this.confirmTimer = 0;
-    this.soundBtn.textContent = sfx.muted ? '🔇  Sound: off' : '🔊  Sound: on';
-    this.resetBtn.textContent = '↺  Reset progress';
+    this.soundBtn.innerHTML = sfx.muted ? `${icon('mute')} Sound: off` : `${icon('sound')} Sound: on`;
+    this.resetBtn.innerHTML = `${icon('reset')} Reset progress`;
     this.resetBtn.classList.remove('confirm');
   }
 }

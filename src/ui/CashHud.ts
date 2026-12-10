@@ -3,6 +3,7 @@ import { UI_ATTR } from '../core/Input';
 import { sfx } from '../core/Sfx';
 import type { Economy } from '../game/Economy';
 import type { Payout } from '../game/Tips';
+import { icon } from './Icons';
 
 /**
  * Cash counter that ticks toward Economy.cash (up on earnings, down on spending) with
@@ -42,12 +43,14 @@ export class CashHud {
   }
 
   /** Short message banner under the counter. */
-  flash(text: string): void {
+  flash(text: string, place = ''): void {
     this.banner.textContent = text;
+    // Drop-off banner leads with where you are ("Hospital"), pin icon from the UI set.
+    if (place) this.banner.insertAdjacentHTML('afterbegin', `<b class="rb-place">${icon('pin')}${place}</b>`);
     this.replay(this.banner, 'show');
   }
 
-  payout(pay: Payout, at: THREE.Vector3, camera: THREE.Camera, width: number, height: number): void {
+  payout(pay: Payout, at: THREE.Vector3, camera: THREE.Camera, width: number, height: number, place = ''): void {
     this.tickDelay = 0.7;
     this.p.copy(at).setY(2.5).project(camera);
     const x = (this.p.x * 0.5 + 0.5) * width;
@@ -62,7 +65,7 @@ export class CashHud {
       }, 380);
     }
     const tags = pay.tags.length ? ` — ${pay.tags.join(' ')}` : '';
-    this.flash(`Fare $${pay.fare}${pay.tip > 0 ? ` + Tip $${pay.tip}` : ''}${tags}`);
+    this.flash(`Fare $${pay.fare}${pay.tip > 0 ? ` + Tip $${pay.tip}` : ''}${tags}`, place);
   }
 
   /** Purchase feedback: counter ticks down immediately with a flash. */

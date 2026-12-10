@@ -3,6 +3,7 @@ import { assets } from '../core/Assets';
 import { type AABB, pushCircleOutOfAABB } from '../core/Collision';
 import { clamp, rng, wrapAngle } from '../core/MathUtils';
 import { sfx } from '../core/Sfx';
+import { keepOffRoad } from './Layout';
 
 /** Something chickens run from (cab or player); radius grows with speed. */
 export interface Threat { x: number; z: number; r: number }
@@ -18,7 +19,7 @@ interface Hen {
 const SCALE = 1.3;
 const WALK = 0.9;
 const FLEE = 5.2;
-const LIMIT = 53.5;
+const LIMIT = 77;
 const TINTS = [0xffffff, 0xffffff, 0xf1c48a, 0xc98a5a];
 
 /**
@@ -74,7 +75,9 @@ export class Chickens {
     }
     const a = this.r() * Math.PI * 2;
     const d = Math.sqrt(this.r()) * h.r;
-    return [h.x + Math.cos(a) * d, h.z + Math.sin(a) * d];
+    const p = { x: h.x + Math.cos(a) * d, z: h.z + Math.sin(a) * d };
+    keepOffRoad(p, 1);
+    return [p.x, p.z];
   }
 
   update(dt: number, threats: readonly Threat[], colliders: readonly AABB[]): void {
@@ -128,7 +131,7 @@ export class Chickens {
     if (h.y === 0) h.vy = 0;
     const speed = Math.hypot(h.vx, h.vz);
     if (speed > 0.1) h.yaw += wrapAngle(Math.atan2(h.vx, h.vz) - h.yaw) * (1 - Math.exp(-10 * dt));
-    // Stay in the garden, out of solid things, inside the town.
+    // Stay in the garden, out of solid things, inside the town, off the roads.
     if (h.home.rect) {
       const b = h.home.rect;
       h.x = clamp(h.x, b.minX + 0.35, b.maxX - 0.35);
@@ -140,6 +143,12 @@ export class Chickens {
       }
       h.x = clamp(h.x, -LIMIT, LIMIT);
       h.z = clamp(h.z, -LIMIT, LIMIT);
+    }
+    // Never on a road: scattering hens bounce back off the verge.
+    if (keepOffRoad(h)) {
+      h.vx *= -0.4;
+      h.vz *= -0.4;
+      if (h.state === 'walk') { h.state = 'idle'; h.t = 0.5; }
     }
   }
 

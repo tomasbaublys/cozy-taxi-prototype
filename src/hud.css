@@ -15,8 +15,8 @@
   font-size: 21px; background: #ffe7b8;
 }
 .obj-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
-.obj-text { font: 800 13px/1.22 ui-rounded, system-ui, sans-serif; }
-.obj-meta { font: 700 11px/1 ui-rounded, system-ui, sans-serif; opacity: 0.6; font-variant-numeric: tabular-nums; }
+.obj-text { font: 800 13px/1.22 var(--font); }
+.obj-meta { font: 700 11px/1 var(--font); opacity: 0.6; font-variant-numeric: tabular-nums; }
 .obj-bar { display: block; height: 5px; border-radius: 3px; background: #eadcc8; overflow: hidden; }
 .obj-bar i { display: block; height: 100%; width: 0; border-radius: 3px; background: #4fd1b5; transition: width 0.3s ease-out; }
 .obj-card.done { animation: obj-done 1.5s ease-in-out forwards; }
@@ -41,18 +41,30 @@
 .obj-reward { font-size: 24px; z-index: 4; }
 
 .intro-title {
-  position: absolute; left: 50%; top: 52%; transform: translate(-50%, -12px); z-index: 3; width: 92%;
+  position: absolute; left: 50%; top: 56%; transform: translate(-50%, -12px); z-index: 3; width: 92%;
   text-align: center; pointer-events: none; opacity: 0; transition: opacity 0.6s, transform 0.6s;
 }
 .intro-title.show { opacity: 1; transform: translate(-50%, 0); }
-.intro-title h1 {
-  font: 900 52px/1 ui-rounded, system-ui, sans-serif; color: #ffd84a; letter-spacing: 0.01em;
-  -webkit-text-stroke: 2px #6b4a12; text-shadow: 0 5px 0 rgba(60, 40, 20, 0.35);
+/* Title card: cream ticket with a checker band, taxi badge and two-tone wordmark. */
+.title-card {
+  position: relative; display: inline-flex; flex-direction: column; align-items: center; gap: 2px;
+  padding: 34px 26px 16px; border-radius: 28px; background: #fff6e8; color: #3b3340;
+  box-shadow: 0 6px 0 #e7cfa9, 0 18px 40px rgba(40, 26, 34, 0.35);
+  background-image: repeating-linear-gradient(90deg, #3b3340 0 12px, #ffd84a 12px 24px);
+  background-size: 100% 9px; background-repeat: no-repeat; background-position: 0 100%;
 }
-.intro-title p {
-  display: inline-block; margin-top: 10px; padding: 7px 14px; border-radius: 999px;
-  background: rgba(43, 34, 48, 0.72); color: #fff4e2; font: 700 15px/1.25 ui-rounded, system-ui, sans-serif;
+.intro-title.show .title-card { animation: title-in 0.7s cubic-bezier(0.3, 1.5, 0.5, 1) both; }
+@keyframes title-in { 0% { transform: translateY(24px) scale(0.85) rotate(-3deg); } 100% { transform: none; } }
+.title-badge {
+  position: absolute; top: -30px; left: 50%; margin-left: -30px; width: 60px; height: 60px; border-radius: 50%;
+  display: grid; place-items: center; background: #ffd84a; color: #3b3340; box-shadow: 0 4px 0 #d9a92a;
+  animation: badge-bob 2.4s ease-in-out infinite;
 }
+.title-badge .ic { width: 34px; height: 34px; }
+@keyframes badge-bob { 0%, 100% { transform: translateY(0) rotate(-4deg); } 50% { transform: translateY(-4px) rotate(4deg); } }
+.intro-title h1 { font: 700 50px/1 var(--font); letter-spacing: 0.01em; color: #f2b52a; text-shadow: 0 3px 0 #6b4a12; }
+.intro-title h1 span { color: #ff7d6b; text-shadow: 0 3px 0 #8a3328; }
+.intro-title p { margin: 6px 0 10px; font: 600 15px/1.25 var(--font); opacity: 0.75; }
 .intro-finger {
   position: absolute; left: 50%; bottom: 22%; width: 0; height: 0; z-index: 3;
   pointer-events: none; opacity: 0; transition: opacity 0.3s;
@@ -73,7 +85,7 @@
 .intro-line {
   position: absolute; left: 50%; bottom: calc(9% + env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 3;
   width: max-content; max-width: 90%; padding: 10px 18px; border-radius: 999px; background: rgba(43, 34, 48, 0.78);
-  color: #fff4e2; font: 800 15px/1.25 ui-rounded, system-ui, sans-serif; text-align: center;
+  color: #fff4e2; font: 800 15px/1.25 var(--font); text-align: center;
   pointer-events: none; opacity: 0; transition: opacity 0.3s;
 }
 .intro-line.show { opacity: 1; }
@@ -98,11 +110,11 @@
   box-shadow: 0 16px 40px rgba(30, 20, 30, 0.4); transform: scale(0.9); transition: transform 0.25s cubic-bezier(0.3, 1.5, 0.5, 1);
 }
 .modal.show .modal-card { transform: scale(1); }
-.modal-card h2 { font: 900 26px/1.1 ui-rounded, system-ui, sans-serif; }
-.modal-card p { font: 600 14px/1.3 ui-rounded, system-ui, sans-serif; opacity: 0.7; margin-top: -4px; }
+.modal-card h2 { font: 900 26px/1.1 var(--font); }
+.modal-card p { font: 600 14px/1.3 var(--font); opacity: 0.7; margin-top: -4px; }
 .m-btn {
   height: 50px; border: 0; border-radius: 15px; cursor: pointer; touch-action: manipulation;
-  background: #eadcc8; color: #3b3340; font: 800 16px/1 ui-rounded, system-ui, sans-serif; box-shadow: 0 4px 0 #cdbca5;
+  background: #eadcc8; color: #3b3340; font: 800 16px/1 var(--font); box-shadow: 0 4px 0 #cdbca5;
 }
 .m-btn:active { transform: translateY(3px); box-shadow: 0 1px 0 #cdbca5; }
 .m-btn.primary { background: #4fd1b5; color: #fff; box-shadow: 0 4px 0 #2fa88f; }
@@ -110,5 +122,46 @@
 .done-badge { font-size: 46px; animation: pop 0.5s cubic-bezier(0.3, 1.6, 0.5, 1); }
 .done-stats { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 4px 0 6px; }
 .done-stats div { padding: 10px 6px; border-radius: 14px; background: #fff; box-shadow: 0 3px 0 #eadcc8; display: flex; flex-direction: column; gap: 4px; }
-.done-stats span { font: 700 12px/1 ui-rounded, system-ui, sans-serif; opacity: 0.65; }
-.done-stats b { font: 900 22px/1 ui-rounded, system-ui, sans-serif; font-variant-numeric: tabular-nums; }
+.done-stats span { font: 700 12px/1 var(--font); opacity: 0.65; }
+.done-stats b { font: 900 22px/1 var(--font); font-variant-numeric: tabular-nums; }
+
+/* --- Polish: SVG icon set, ride hint, destination labels --- */
+:root { --font: 'Fredoka Variable', ui-rounded, system-ui, sans-serif; }
+.ic { width: 1.1em; height: 1.1em; vertical-align: -0.18em; flex: none; }
+.obj-icon .ic { width: 24px; height: 24px; color: #8a5a12; }
+.obj-card.done .obj-icon .ic { color: #fff; }
+.obj-text { font-weight: 600; }
+.obj-hint { font: 600 12px/1.2 var(--font); color: #d0523f; }
+.obj-hint::before { content: '› '; }
+.finger-hand .ic { width: 44px; height: 44px; color: #fff6e8; stroke: #3b3340; filter: drop-shadow(0 3px 3px rgba(60, 40, 20, 0.35)); }
+.finger-hand { top: -4px; left: -12px; }
+.intro-line .ic { margin-left: 6px; width: 20px; height: 20px; }
+.pause-btn .ic { width: 20px; height: 20px; vertical-align: middle; }
+.m-btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
+.m-btn .ic { width: 20px; height: 20px; }
+.done-badge { margin: 0 auto; width: 64px; height: 64px; border-radius: 50%; display: grid; place-items: center; background: #ffd84a; color: #8a5a12; box-shadow: 0 4px 0 #d9a92a; }
+.done-badge .ic { width: 36px; height: 36px; }
+.done-stats span { display: inline-flex; align-items: center; justify-content: center; gap: 4px; }
+.edge-icon .ic { width: 24px; height: 24px; }
+.edge-ind .edge-icon { color: #d0523f; }
+.edge-ind[data-variant='dropoff'] .edge-icon { color: #23a88c; }
+.edge-ind[data-variant='garage'] .edge-icon, .edge-ind[data-variant='taxi'] .edge-icon { color: #b07a0a; }
+.edge-ind.edge-small .edge-icon .ic { width: 17px; height: 17px; }
+.edge-label {
+  position: absolute; left: 0; top: 27px; transform: translateX(-50%); white-space: nowrap;
+  padding: 3px 9px; border-radius: 999px; background: rgba(43, 34, 48, 0.82); color: #fff4e2;
+  font: 600 12px/1.2 var(--font);
+}
+.enter-ring .ring-icon .ic { width: 24px; height: 24px; color: #3b3340; }
+/* Door ring: small and soft (the ground glow marks the spot). */
+.enter-ring.door-ring { width: 46px; height: 46px; margin: -23px 0 0 -23px; }
+.enter-ring.door-ring .ring-bg { fill: rgba(255, 246, 232, 0.82); stroke: rgba(255, 248, 235, 0.5); stroke-width: 5; }
+.enter-ring.door-ring .ring-fg { stroke: #f2b53a; stroke-width: 5; }
+.enter-ring.door-ring.paused .ring-fg { stroke: #d8c8b0; }
+.enter-ring.door-ring .ring-icon .ic { width: 18px; height: 18px; color: #8a5a12; }
+.up-icon .ic { width: 28px; height: 28px; color: #8a5a12; }
+.panel-head span { display: inline-flex; align-items: center; gap: 6px; }
+.panel-close { display: grid; place-items: center; }
+.panel-close .ic { width: 16px; height: 16px; }
+.rb-place { display: inline-flex; align-items: center; gap: 3px; margin-right: 6px; color: #ffd84a; }
+.rb-place .ic { width: 15px; height: 15px; }

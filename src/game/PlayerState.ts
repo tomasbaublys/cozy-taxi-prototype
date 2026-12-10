@@ -34,12 +34,19 @@ export class PlayerState {
   /** 0..1 enter-ring fill. */
   enterProgress = 0;
   inZone = false;
+  /** On-foot distance to the driver-door spot (drives the door glow). */
+  doorDist = Infinity;
   /** True while the ring is actively filling (false = paused). */
   filling = false;
   /** Exit button / E key available. */
   canExit = false;
   /** Exit requested: auto-braking to a stop, then the Exiting animation starts. */
   exitPending = false;
+  /**
+   * Objective walk in progress (stroll to the ducks): after hopping out, re-entry stays locked until
+   * the player has left the door zone, so walking round the cab toward the far side never hops back in.
+   */
+  stayLocked = false;
 
   private animT = 0;
   /** Blocks auto re-entry right after exiting until the player walks off or heads back in. */
@@ -97,6 +104,7 @@ export class PlayerState {
     const toRingZ = ring.z - p.z;
     const ringDist = Math.hypot(toRingX, toRingZ);
     this.inZone = ringDist <= ENTER_ZONE_RADIUS;
+    this.doorDist = ringDist;
 
     // Re-entry lock (after exiting) clears on deliberate stick input into the cab body.
     const toCabX = this.taxi.position.x - p.x;
@@ -107,10 +115,11 @@ export class PlayerState {
     if (!this.inZone) {
       this.enterProgress = 0;
       this.filling = false;
-      this.entryLock = false;
+      // Objective walk: brushing past the zone edge while going round the cab doesn't re-arm entry.
+      if (!this.stayLocked || ringDist > ENTER_ZONE_RADIUS + 2.5) this.entryLock = false;
       return;
     }
-    if (this.entryLock && intentToward) this.entryLock = false;
+    if (this.entryLock && intentToward && !this.stayLocked) this.entryLock = false;
 
     // Fill when: inside the ring, walking slowly, or heading toward the ring centre.
     // Fast walkers passing wide of the door head away from the centre and pause instead.

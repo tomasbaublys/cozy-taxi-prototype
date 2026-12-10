@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { OBJECTIVES, type ObjectiveEvent, Objectives, type WorldState } from '../src/game/Objectives';
+import { OBJECTIVES, type ObjectiveEvent, Objectives, type WorldState, rideHint, ridesStep } from '../src/game/Objectives';
 
 const W: WorldState = { upgradesOwned: 0, allMaxed: false };
 const boost = (seconds: number): ObjectiveEvent => ({ type: 'driftEnd', seconds, boosted: true });
@@ -135,10 +135,23 @@ describe('objective progression', () => {
     expect(o.active?.id).toBe('stroll');
   });
 
-  it('first fare shows the pickup line, then the drop-off line while a passenger is aboard', () => {
+  it('the ride hint follows the ride state for every multi-fare objective', () => {
+    const empty = { aboard: false, waiting: false, pickup: '', dest: '' };
+    const waiting = { aboard: false, waiting: true, pickup: 'Market', dest: '' };
+    const aboard = { aboard: true, waiting: false, pickup: 'Market', dest: 'Hospital' };
+    for (const def of OBJECTIVES) {
+      const p = def.unit === 'step' ? 1 : 0;
+      if (!ridesStep(def.id, p)) continue;
+      expect(rideHint(def, p, empty)).toBe('Pick up the next passenger');
+      expect(rideHint(def, p, waiting)).toBe('Pick up the passenger at the Market');
+      expect(rideHint(def, p, aboard)).toBe('Drop them at the Hospital');
+    }
+    const drift = OBJECTIVES.find((d) => d.id === 'drift') ?? null;
+    expect(rideHint(drift, 0, aboard)).toBe('');
+    const upgrade = OBJECTIVES.find((d) => d.id === 'upgrade') ?? null;
+    expect(rideHint(upgrade, 0, aboard)).toBe(''); // buying step: no ride hint
     const o = started();
-    expect(o.line(false)).toMatch(/Pick up/);
-    expect(o.line(true)).toMatch(/Drop them/);
+    expect(o.line).toMatch(/first fares/);
   });
 
   it('save restores the current objective, progress, intro flag and stats', () => {

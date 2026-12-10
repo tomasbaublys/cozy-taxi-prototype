@@ -1,3 +1,4 @@
+import type { IconName } from '../ui/Icons';
 import type { Taxi } from '../entities/Taxi';
 import type { TaxiRig } from '../entities/TaxiMesh';
 
@@ -9,7 +10,7 @@ export const MAX_LEVEL = 3;
 export interface UpgradeDef {
   id: UpgradeId;
   name: string;
-  icon: string;
+  icon: IconName;
   /** Price of level 1, 2, 3. */
   prices: readonly [number, number, number];
   /** Short effect line for the next level (shown on the card). */
@@ -21,11 +22,11 @@ export interface UpgradeDef {
  * so a 10–15 min session can max one or two upgrades.
  */
 export const UPGRADES: readonly UpgradeDef[] = [
-  { id: 'engine', name: 'Engine', icon: '⚡', prices: [60, 80, 120],
+  { id: 'engine', name: 'Engine', icon: 'bolt', prices: [60, 80, 120],
     blurb: ['Top speed ~61 km/h, more punch', 'Top speed ~70 km/h', 'Top speed ~80 km/h, max punch'] },
-  { id: 'tires', name: 'Tires', icon: '🛞', prices: [60, 80, 120],
+  { id: 'tires', name: 'Tires', icon: 'tyre', prices: [60, 80, 120],
     blurb: ['More grip, livelier slides', 'Drifts keep speed, bigger slides', 'Max grip, pro drifts'] },
-  { id: 'meter', name: 'Fare Meter', icon: '💰', prices: [60, 90, 130],
+  { id: 'meter', name: 'Fare Meter', icon: 'meter', prices: [60, 90, 130],
     blurb: ['+15% fares & tips', '+30% fares & tips', '+50% fares & tips'] },
 ];
 
