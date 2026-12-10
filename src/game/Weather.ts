@@ -4,8 +4,8 @@ import { sfx } from '../core/Sfx';
 import { WIND } from '../core/Wind';
 import type { Burst } from '../entities/Burst';
 import { DecalLayer, asDecal, decalOrder } from '../core/Decal';
+import { WindLeaves, type LeafSource } from './WindLeaves';
 
-const LEAVES = 36;
 const DROPS = 320;
 const RIPPLES = 28;
 /** Drop box around the camera focus (portrait: more room ahead / up-screen). */
@@ -14,15 +14,12 @@ const BOX = { x: 17, zMin: -14, zMax: 26, top: 14 };
 const FIRST_RAIN = [180, 195] as const;
 const RAIN_GAP = [230, 250] as const;
 const RAIN_LEN = 22;
-const LEAF_COLORS = [0xe9a23b, 0xd9692f, 0xa6c44a, 0xf2c14e];
 const SPLASH_DROPS = [0xffffff, 0xcdeef5, 0x8fd3e3];
 /** Puddles on the road (they show while it's wet); the cab splashes through them. */
 const PUDDLES: ReadonlyArray<readonly [number, number, number]> = [
   [12, -20, 1.6], [13.5, 24, 1.9], [-20, -5, 1.7], [30, -7, 2], [-0.8, 30, 1.5], [11, -58, 1.8],
   [-48, -6.5, 1.7], [52, -5, 1.6], [-30, 66, 2], [30, 65.5, 1.7], [66, 4, 1.8], [-66, 22, 1.9], [4, -66, 1.8], [0, 46, 1.4],
 ];
-
-interface Leaf { x: number; y: number; z: number; spin: number; rest: number; k: number }
 
 /**
  * Gentle weather: wind gusts (drives the plant sway shader + drifting leaves) and an occasional
@@ -38,11 +35,10 @@ export class Weather {
   private nextRain = FIRST_RAIN[0] + Math.random() * (FIRST_RAIN[1] - FIRST_RAIN[0]);
   private rainLeft = 0;
   private splashT = 0;
-  private readonly leaves: Leaf[] = [];
   private readonly drops = new Float32Array(DROPS * 3);
   private readonly ripples = new Float32Array(RIPPLES * 3); // x, z, age
   private rippleN = 0;
-  private readonly leafMesh: THREE.InstancedMesh;
+  private readonly leaves: WindLeaves;
   private readonly dropMesh: THREE.InstancedMesh;
   private readonly rippleMesh: THREE.InstancedMesh;
   private readonly puddleMat: THREE.MeshStandardMaterial;
@@ -57,16 +53,12 @@ export class Weather {
   private readonly v = new THREE.Vector3();
   private readonly s = new THREE.Vector3();
 
-  constructor(private readonly scene: THREE.Scene, private readonly sun: THREE.DirectionalLight, private readonly burst: Burst) {
+  constructor(private readonly scene: THREE.Scene, private readonly sun: THREE.DirectionalLight, private readonly burst: Burst, trees: readonly LeafSource[]) {
     this.bg = scene.background instanceof THREE.Color ? scene.background : new THREE.Color(0xf7cfa0);
     this.baseBg = this.bg.clone();
     this.baseSun = sun.intensity;
-    const leafGeo = new THREE.PlaneGeometry(0.3, 0.2);
-    this.leafMesh = new THREE.InstancedMesh(leafGeo, new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, roughness: 0.9 }), LEAVES);
-    for (let i = 0; i < LEAVES; i++) {
-      this.leafMesh.setColorAt(i, new THREE.Color(LEAF_COLORS[i % LEAF_COLORS.length] ?? 0xe9a23b));
-      this.leaves.push({ x: 0, y: -1, z: 0, spin: Math.random() * 6, rest: Math.random() * 3, k: Math.random() });
-    }
+    this.leaves = new WindLeaves(trees);
+    this.root.add(this.leaves.mesh);
     this.dropMat = new THREE.MeshBasicMaterial({ color: 0xf2f7fb, transparent: true, opacity: 0, depthWrite: false, fog: true });
     this.dropMesh = new THREE.InstancedMesh(new THREE.BoxGeometry(0.05, 0.95, 0.05), this.dropMat, DROPS);
     for (let i = 0; i < DROPS; i++) this.drops[i * 3 + 1] = Math.random() * BOX.top;
@@ -77,7 +69,7 @@ export class Weather {
     PUDDLES.forEach(([x, z, r], i) => puddles.setMatrixAt(i, this.m.makeScale(r * 1.3, 1, r).setPosition(x, 0.035, z)));
     puddles.renderOrder = decalOrder(DecalLayer.Puddle);
     this.rippleMesh.renderOrder = decalOrder(DecalLayer.Ripple);
-    for (const mesh of [this.leafMesh, this.dropMesh, this.rippleMesh, puddles]) {
+    for (const mesh of [this.dropMesh, this.rippleMesh, puddles]) {
       mesh.frustumCulled = false;
       mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       this.root.add(mesh);
@@ -105,36 +97,10 @@ export class Weather {
     this.sun.intensity = this.baseSun * (1 - mood * 0.45);
     this.puddleMat.opacity = this.wet * 0.8;
 
-    this.updateLeaves(dt, focus);
+    this.leaves.update(dt, focus);
     this.updateRain(dt, focus);
     this.updateRipples(dt);
     this.splashes(dt, cab);
-  }
-
-  private updateLeaves(dt: number, f: THREE.Vector3): void {
-    const w = WIND.strength.value;
-    this.leaves.forEach((l, i) => {
-      if (l.y < 0) {
-        // (Re)spawn somewhere up in the box, upwind.
-        l.x = f.x - BOX.x + Math.random() * BOX.x * 0.8;
-        l.z = f.z + BOX.zMin + Math.random() * (BOX.zMax - BOX.zMin);
-        l.y = 3 + Math.random() * 7;
-      }
-      if (l.rest > 0) l.rest -= dt;
-      else if (l.y > 0.02) {
-        l.x += (1.6 * w + Math.sin(l.spin * 1.3) * 0.6) * dt;
-        l.z += (0.5 * w + Math.cos(l.spin) * 0.4) * dt;
-        l.y -= (0.55 + l.k * 0.4) * dt;
-        l.spin += dt * (2 + l.k * 3);
-        if (l.y <= 0.02) { l.y = 0.02; l.rest = 1.5 + Math.random() * 2.5; }
-      } else l.y = -1; // rested on the ground: blow away (respawn)
-      if (Math.abs(l.x - f.x) > BOX.x + 4 || l.z - f.z < BOX.zMin - 4 || l.z - f.z > BOX.zMax + 4) l.y = -1;
-      const flat = l.y <= 0.02;
-      this.q.setFromEuler(this.e.set(flat ? -Math.PI / 2 : Math.sin(l.spin) * 1.2, l.spin * 0.7, flat ? 0 : Math.cos(l.spin * 1.4)));
-      this.m.compose(this.v.set(l.x, Math.max(l.y, 0.03), l.z), this.q, this.s.set(1, 1, 1));
-      this.leafMesh.setMatrixAt(i, this.m);
-    });
-    this.leafMesh.instanceMatrix.needsUpdate = true;
   }
 
   private updateRain(dt: number, f: THREE.Vector3): void {

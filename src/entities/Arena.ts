@@ -67,6 +67,8 @@ export interface Arena {
   /** Drive-through trees, bushes, flowers, fences, veg patches, reeds. */
   soft: SoftScenery;
   inWater: (x: number, z: number) => boolean;
+  /** Tree canopies the wind can shake leaves from. */
+  trees: { x: number; z: number; top: number }[];
   /** Water, ducks, chickens and the occlusion fade. `targets` = points that must stay visible. */
   update(dt: number, camera: THREE.Camera, targets: readonly THREE.Vector3[], threats: readonly Threat[]): void;
 }
@@ -150,6 +152,7 @@ export function buildArena(): Arena {
     colliders,
     soft,
     inWater,
+    trees: [...plants, ...ringTrees].filter((p) => p.name.startsWith('Tree')).map((p) => ({ x: p.x, z: p.z, top: 3 * p.s })),
     update(dt, camera, targets, threats) {
       soft.update(dt);
       pond.update(dt, threats);

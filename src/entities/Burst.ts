@@ -31,14 +31,19 @@ export class Burst {
   private next = 0;
   private readonly m = new THREE.Matrix4();
   private readonly q = new THREE.Quaternion();
-  private readonly e = new THREE.Euler();
+  private readonly e: THREE.Euler;
   private readonly p = new THREE.Vector3();
   private readonly s = new THREE.Vector3();
   private readonly c = new THREE.Color();
 
-  constructor() {
-    const geo = new THREE.OctahedronGeometry(0.5, 0);
-    const mat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9, flatShading: true });
+  /**
+   * `leaf`: a leaf-shaped pool (flat geometry, see LeafGeometry) that rocks side to side as it
+   * flutters down and lies flat once landed, instead of tumbling like a chip.
+   */
+  constructor(private readonly leaf?: { geometry: THREE.BufferGeometry; material: THREE.Material }) {
+    const geo = leaf?.geometry ?? new THREE.OctahedronGeometry(0.5, 0);
+    const mat = leaf?.material ?? new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9, flatShading: true });
+    this.e = new THREE.Euler(0, 0, 0, leaf ? 'YXZ' : 'XYZ');
     this.mesh = new THREE.InstancedMesh(geo, mat, MAX);
     this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     this.mesh.frustumCulled = false;
@@ -91,14 +96,23 @@ export class Burst {
         const fall = pt.spin !== 0 && pt.vy < 0 ? Math.exp(-5 * dt) : 1;
         pt.vx *= drag; pt.vz *= drag; pt.vy *= drag * fall;
         pt.x += pt.vx * dt; pt.y += pt.vy * dt; pt.z += pt.vz * dt;
-        if (pt.y < 0.03) { pt.y = 0.03; pt.vy = 0; pt.vx *= 0.5; pt.vz *= 0.5; }
+        if (this.leaf && pt.vy < 0 && pt.y > 0.03) {
+          // Falling leaf: swing side to side across its heading.
+          const swing = Math.cos(pt.rx * 0.45) * 0.9 * dt;
+          pt.x += Math.cos(pt.ry) * swing; pt.z -= Math.sin(pt.ry) * swing;
+        }
+        if (pt.y < 0.03) { pt.y = 0.03; pt.vy = 0; pt.vx *= 0.5; pt.vz *= 0.5; if (this.leaf) pt.spin = 0; }
         pt.rx += pt.spin * dt;
         pt.ry += pt.spin * 0.7 * dt;
         const t = 1 - Math.max(pt.life, 0) / pt.maxLife;
         scale = pt.size * (1 + (pt.grow - 1) * t) * Math.min(1, (1 - t) * 4);
       }
       this.p.set(pt.x, pt.y, pt.z);
-      if (pt.flat) {
+      if (this.leaf) {
+        const air = pt.y > 0.03;
+        this.q.setFromEuler(this.e.set(air ? Math.sin(pt.rx * 0.9) * 0.7 : 0, pt.ry, air ? Math.sin(pt.rx * 0.45) * 0.9 : 0));
+        this.s.setScalar(scale);
+      } else if (pt.flat) {
         this.q.setFromEuler(this.e.set(0, pt.ry, 0));
         this.s.set(scale, scale * 0.15, scale);
       } else {

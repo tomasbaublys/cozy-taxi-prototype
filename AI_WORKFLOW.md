@@ -725,7 +725,7 @@ Phone 390×844 (DPR 3) and desktop 1440×900 (DPR 2), fresh save, on foot. Scene
 - **Why polygon offset:** it is slope-relative, so the order holds at every camera distance and angle, where height alone z-fights far away. Dust is airborne and marker shadows are shadow-map shading on whatever is below, so neither needed a layer.
 
 ### Vibration before the first gesture
-- `haptic()` now returns early until the page has had a user gesture. It checks `navigator.userActivation.hasBeenActive`, or a one-shot capture-phase `pointerdown`/`keydown`/`touchstart` flag.
+- `haptic()` now returns early until the page has had a user gesture. Where `navigator.userActivation` exists it trusts only `hasBeenActive` (a synthetic or early `touchstart` could otherwise fire it too soon); older browsers fall back to a one-shot capture-phase `pointerdown`/`keydown`/`touchstart` flag.
 - This removes Chrome's "Blocked call to navigator.vibrate" warning during the intro.
 
 ### Before / after: Café pickup ring, half on Cottage Lane
@@ -741,3 +741,30 @@ Fresh save, boarded cab parked just south of the Café stop.
 - **Skid marks:** staged S-shaped trails on asphalt (Cottage Lane), cobbles (town square) and gravel running onto grass (ring road). All render whole and above the surface, with no z-fighting.
 - **Garage pad:** its ring and stripes over the main road also render whole.
 - **Console:** no vibrate warning in the staged runs.
+
+## Real leaves
+
+**Problem:** the wind leaves were flat orange/brown rectangles (36, spawned evenly across the view), so they read as scraps of paper.
+
+### Changes
+- **Leaf shape** (`src/entities/LeafGeometry.ts`): one shared low-poly leaf, 22 triangles. It is a pointed oval folded slightly along the midrib, with a thin stem. Vertex colours make the midrib lighter and the stem darker.
+- **Colours:** mostly greens, a shade deeper than the grass so a fallen leaf still reads, plus some warm yellow/orange ones (about 30% of wind leaves, 1 in 6 kicked-up leaves). Sizes vary between leaves.
+- **Wind leaves** (`src/game/WindLeaves.ts`, replacing the leaf code in `Weather.ts`):
+  - At most 22. They come only from trees roughly in view or just upwind (`Arena.trees`), and leave from the downwind rim of the crown.
+  - Spawn rate: a trickle in calm air (about 1–3 leaves alive) and a flurry in gusts (about 10). With no trees nearby, there are none.
+  - Motion: they drift with the wind and lag behind gusts. Each swings side to side like a pendulum, tilting at the ends of the swing and falling fastest through the middle. About 1 in 4 tumbles end over end.
+  - On the ground: they lie flat for 1.6–3 s, gusts nudge them along, then they shrink away.
+- **Cab through trees and bushes:** these now use a second `Burst` pool in leaf mode, with the same geometry and colours. The leaves rock as they fall, then lie flat when they land.
+
+### Reverted / tuned
+- **Search area:** the first version picked trees from a 40×44 m area around the focus. Most leaves then fell off-screen, so it is now narrowed to the view plus 10 m upwind.
+- **Drift:** gust drift was lowered from about 3 m/s to about 2 m/s, so leaves stay in view while falling.
+- **Spawn point:** leaves first spawned under the crowns, where the top-down camera cannot see them. They now start at the crown rim.
+
+| Wind gust beside a grove (phone) | Cab brushing a tree (phone, zoomed) |
+|---|---|
+| ![](docs/look/leaves-wind-gust.jpg) | ![](docs/look/leaves-cab-kick.jpg) |
+
+### Verification
+- `npm run build` passes; `npm test`: 33/33.
+- Phone and desktop in a gust: 60 fps. Leaves add 1 instanced draw (wind) + 1 (kicked leaves).

@@ -2,16 +2,18 @@ import * as THREE from 'three';
 import { sfx } from '../core/Sfx';
 import type { Arena } from '../entities/Arena';
 import { Burst, type BurstOptions } from '../entities/Burst';
+import { LEAF_GREENS, LEAF_WARM, leafGeometry, leafMaterial } from '../entities/LeafGeometry';
 import type { Player } from '../entities/Player';
 import type { SoftHit, SoftKind } from '../entities/SoftScenery';
 import { TAXI_TUNING, type Taxi } from '../entities/Taxi';
 
 type Fx = Omit<BurstOptions, 'color'> & { count: number; colors: number[]; spread: number; up: number };
-const LEAF = [0x7cc254, 0x4c9a4a, 0xa6d755, 0x9bd06a];
+/** Same leaves as the wind blows about: mostly green, about one in six warm. */
+const LEAF = [...LEAF_GREENS, LEAF_WARM[0]];
 /** What bursts out of each kind of drive-through scenery. */
 const HIT_FX: Record<SoftKind, Fx> = {
-  tree: { count: 12, colors: LEAF, spread: 2.6, up: 2.2, size: 0.24, life: 1.6, gravity: 3.5, spin: 9 },
-  bush: { count: 8, colors: LEAF, spread: 2.2, up: 2.6, size: 0.2, life: 1.2, gravity: 5, spin: 9 },
+  tree: { count: 12, colors: LEAF, spread: 2.6, up: 2.2, size: 0.2, life: 2.4, gravity: 3.5, spin: 7 },
+  bush: { count: 8, colors: LEAF, spread: 2.2, up: 2.6, size: 0.17, life: 1.8, gravity: 5, spin: 7 },
   flower: { count: 9, colors: [0xf4a8b8, 0xffe06a, 0xffffff, 0xd94f6b], spread: 2, up: 2.8, size: 0.14, life: 1.1, gravity: 5, spin: 11 },
   wood: { count: 6, colors: [0xfff8ec, 0xc99a66], spread: 2.4, up: 3.5, size: 0.13, life: 0.7, gravity: 14, spin: 14 },
   veg: { count: 7, colors: [0x9cd65c, 0x7a5236, 0xf08a3a], spread: 1.8, up: 3.2, size: 0.15, life: 0.8, gravity: 13, spin: 10 },
@@ -28,6 +30,8 @@ const FOAM: BurstOptions = { color: 0xf4fbfd, size: 0.65, life: 1.4, gravity: 0,
  */
 export class WorldFx {
   readonly burst = new Burst();
+  /** Leaf-shaped particles shaken out of trees and bushes. */
+  readonly leaves = new Burst({ geometry: leafGeometry(), material: leafMaterial() });
   private rustleT = 0;
   private sloshT = 0;
   private wakeAcc = 0;
@@ -53,6 +57,7 @@ export class WorldFx {
     if (!driving) arena.soft.push(player.position.x, player.position.z, 0.35, player.velocity.x, player.velocity.z, 0.6);
     this.water(dt);
     this.burst.update(dt);
+    this.leaves.update(dt);
 
     const [a, b, c] = this.targets;
     if (driving) {
@@ -75,10 +80,11 @@ export class WorldFx {
     const fx = HIT_FX[h.kind];
     const k = Math.min(1.3, 0.35 + h.speed / 10);
     const count = Math.max(2, Math.round(fx.count * k));
-    this.burst.spray(h.x, h.y, h.z, count, fx.spread * k, fx.up, h.vx * 0.25, h.vz * 0.25, fx.colors, fx);
+    const pool = h.kind === 'tree' || h.kind === 'bush' ? this.leaves : this.burst;
+    pool.spray(h.x, h.y, h.z, count, fx.spread * k, fx.up, h.vx * 0.25, h.vz * 0.25, fx.colors, fx);
     if (h.kind === 'tree') {
       // A few more from the lower canopy so the whole crown seems to shake.
-      this.burst.spray(h.x, h.y * 0.65, h.z, Math.round(count / 2), fx.spread, fx.up * 0.6, h.vx * 0.2, h.vz * 0.2, fx.colors, fx);
+      this.leaves.spray(h.x, h.y * 0.65, h.z, Math.round(count / 2), fx.spread, fx.up * 0.6, h.vx * 0.2, h.vz * 0.2, fx.colors, fx);
     }
     if (this.rustleT <= 0) {
       sfx.play(h.kind === 'wood' || h.kind === 'stone' ? 'knock' : 'rustle');

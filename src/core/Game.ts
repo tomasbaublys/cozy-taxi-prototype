@@ -72,7 +72,7 @@ export class Game {
     this.arena = buildArena();
     this.playerState = new PlayerState(this.player, this.taxi, this.arena.colliders);
     this.world = new WorldFx(this.arena, this.taxi, this.player);
-    this.weather = new Weather(this.scene, this.lighting.sun, this.world.burst);
+    this.weather = new Weather(this.scene, this.lighting.sun, this.world.burst, this.arena.trees);
     this.driveFx = new DriveFx(this.taxi, this.cameraRig, this.world.burst, container);
 
     this.input = new Input(container);
@@ -95,7 +95,7 @@ export class Game {
 
     this.scene.add(
       this.arena.group, this.weather.root, this.taxi.rig.root, this.player.root,
-      this.skids.mesh, this.dust.mesh, this.world.burst.mesh, this.driveFx.lines.mesh, this.enterRing.marker,
+      this.skids.mesh, this.dust.mesh, this.world.burst.mesh, this.world.leaves.mesh, this.driveFx.lines.mesh, this.enterRing.marker,
     );
 
     // Start on foot ~4.5 m below the driver door (screen-up = +Z, door on the cab's +X side),
