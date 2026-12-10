@@ -15,6 +15,10 @@ export const TAXI_TUNING = {
   drag: 0.35,
   handbrakeDecel: 9,
   parkedDecel: 30,
+  // Target assist (near pickup / drop-off): turning circle well inside the 6 m zone.
+  assistSpeed: 35 / 3.6,
+  assistSteerHigh: 0.45,
+  assistBrake: 14,
   wheelBase: 2.3,
   maxSteerLow: 0.62,
   maxSteerHigh: 0.26,
@@ -58,6 +62,13 @@ export class Taxi {
   lastImpact = 0;
   /** Parked & empty: parking brake holds the car, steering recentres. */
   parked = false;
+  /** Auto-brake requested by gameplay (pickup / drop-off); independent of `parked`. */
+  brakeHold = false;
+  /** Touched any collider during the last step (used for stuck detection). */
+  inContact = false;
+  /** 0..1 target assist requested by gameplay; eased internally so it never jerks. */
+  assist = 0;
+  private assistSmoothed = 0;
 
   private pitch = 0;
   private pitchVel = 0;
@@ -85,8 +96,11 @@ export class Taxi {
     const prevForward = this.forwardSpeed;
 
     // 1) Steering: speed-sensitive max angle, kinematic yaw rate, drift adds extra rotation.
+    this.assistSmoothed = damp(this.assistSmoothed, this.assist, 4, dt);
+    const a = this.assistSmoothed;
+    const topSpeed = lerp(T.maxSpeed, T.assistSpeed, a);
     const speedRatio = clamp(Math.abs(this.forwardSpeed) / T.maxSpeed, 0, 1);
-    const maxSteer = lerp(T.maxSteerLow, T.maxSteerHigh, smoothstep(0, 1, speedRatio));
+    const maxSteer = lerp(T.maxSteerLow, lerp(T.maxSteerHigh, T.assistSteerHigh, a), smoothstep(0, 1, speedRatio));
     this.steerAngle = damp(this.steerAngle, cmd.steer * maxSteer, T.steerResponse, dt);
     const targetYawRate =
       ((this.forwardSpeed * Math.tan(this.steerAngle)) / T.wheelBase) * (1 + T.driftYawBoost * this.driftAmount);
@@ -102,14 +116,15 @@ export class Taxi {
     const t = cmd.throttle;
     if (t > 0) {
       if (vF < -0.3) vF = Math.min(vF + T.brakeDecel * t * dt, 0);
-      else vF += T.accel * t * accelCurve(vF / T.maxSpeed) * dt;
+      else vF += T.accel * t * accelCurve(vF / topSpeed) * dt;
     } else if (t < 0) {
       if (vF > 0.3) vF = Math.max(vF + T.brakeDecel * t * dt, 0);
       else vF += T.reverseAccel * t * accelCurve(-vF / T.maxReverse) * dt;
     }
     const resist = (Math.abs(t) < 0.05 ? T.coastDecel : 0) + Math.abs(vF) * T.drag + (cmd.handbrake ? T.handbrakeDecel : 0);
     vF = moveToward(vF, 0, resist * dt);
-    if (this.parked) {
+    if (vF > topSpeed) vF = moveToward(vF, topSpeed, T.assistBrake * dt); // gentle ease-down, no slam
+    if (this.parked || this.brakeHold) {
       vF = moveToward(vF, 0, T.parkedDecel * dt);
       vL = moveToward(vL, 0, T.parkedDecel * dt);
     }
@@ -149,6 +164,7 @@ export class Taxi {
   private resolveCollisions(colliders: readonly AABB[]): void {
     const T = TAXI_TUNING;
     this.lastImpact = 0;
+    this.inContact = false;
     for (let pass = 0; pass < 2; pass++) {
       for (const sign of [1, -1]) {
         for (const box of colliders) {
@@ -156,6 +172,7 @@ export class Taxi {
           const cz = this.position.z + this.forward.z * T.circleOffset * sign;
           const push = pushCircleOutOfAABB(cx, cz, T.radius, box);
           if (!push) continue;
+          this.inContact = true;
           this.position.x += push.nx * push.depth;
           this.position.z += push.nz * push.depth;
           const vn = this.velocity.x * push.nx + this.velocity.z * push.nz;

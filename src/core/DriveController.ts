@@ -12,27 +12,48 @@ export interface DriveCommand {
 export interface DriveContext {
   yaw: number;
   forwardSpeed: number;
+  /** Cab touched a collider last step. */
+  blocked: boolean;
   /** Converts a screen-space direction to a world XZ direction. */
   screenToWorld(x: number, y: number): { x: number; z: number };
 }
 
+/** Stick more than this far behind the nose (rad, ~146°) counts as "straight back". */
+const REVERSE_ANGLE = 2.55;
+/** Reverse only if the cab was nearly stopped when the stick swung back… */
+const NEAR_STOP = 0.8;
+/** …and only briefly; after that it U-turns forwards. */
+const MAX_REVERSE_TIME = 1.0;
+/** Above this, a stick-back U-turn brakes while turning. */
+const UTURN_BRAKE_SPEED = 8;
+/** Pushing into a wall at ~0 speed for this long triggers an escape. */
+const STUCK_TIME = 0.25;
+const ESCAPE_TIME = 0.7;
+
 /**
  * Touch, mouse and keys: "point where you want to go" steering: the car steers toward the stick
- * direction and the stick magnitude is the throttle. Pulling the stick
- * behind the car brakes, then reverses (with hysteresis to avoid flip-flop).
+ * direction and the stick magnitude is the throttle. Stick behind the car = forward U-turn
+ * (braking first at speed). Reverse is reserved for a short back-up from standstill and the
+ * wall-escape three-point turn, so the cab never drives long distances backwards.
  */
 export class DriveController {
-  private reversing = false;
+  private prevBehind = false;
+  private reverseAllowed = false;
+  private reverseT = 0;
+  private uTurnSign = 1;
+  private stuckT = 0;
+  private escapeT = 0;
   readonly command: DriveCommand = { throttle: 0, steer: 0, handbrake: false };
 
-  update(input: InputState, ctx: DriveContext): DriveCommand {
+  update(input: InputState, ctx: DriveContext, dt: number): DriveCommand {
     const cmd = this.command;
     cmd.handbrake = input.handbrake;
 
     if (input.magnitude < 0.02) {
       cmd.throttle = 0;
       cmd.steer = 0;
-      this.reversing = false;
+      this.prevBehind = false;
+      this.stuckT = this.escapeT = 0;
       return cmd;
     }
 
@@ -41,22 +62,45 @@ export class DriveController {
     const diff = wrapAngle(targetYaw - ctx.yaw);
     const absDiff = Math.abs(diff);
 
-    if (!this.reversing && absDiff > 2.55 && ctx.forwardSpeed < 1.5) this.reversing = true;
-    else if (this.reversing && absDiff < 1.9) this.reversing = false;
+    if (this.escapeT > 0) {
+      // Nose stuck on a wall: three-point-turn style reverse, swinging the nose toward the stick.
+      this.escapeT -= dt;
+      cmd.throttle = -Math.max(0.7, input.magnitude);
+      cmd.steer = -Math.sign(diff);
+      return cmd;
+    }
 
-    if (this.reversing) {
-      // Back up so the rear of the car swings toward the stick direction.
+    const behind = absDiff > REVERSE_ANGLE;
+    if (behind && !this.prevBehind) {
+      // Stick just swung behind the nose: decide once how to respond.
+      this.reverseAllowed = Math.abs(ctx.forwardSpeed) < NEAR_STOP;
+      this.reverseT = 0;
+      this.uTurnSign = diff >= 0 ? 1 : -1; // latched so it can't flip-flop across ±180°
+    }
+    this.prevBehind = behind;
+
+    if (behind && this.reverseAllowed && this.reverseT < MAX_REVERSE_TIME) {
+      // Short back-up from standstill, rear swinging toward the stick direction.
+      this.reverseT += dt;
       const rearDiff = wrapAngle(targetYaw - (ctx.yaw + Math.PI));
-      cmd.throttle = -input.magnitude;
+      cmd.throttle = -0.5 * input.magnitude; // gentle: a nudge back, not a getaway
       cmd.steer = -clamp(rearDiff / 0.7, -1, 1);
-    } else if (absDiff > 2.55 && ctx.forwardSpeed > 1.5) {
-      // Stick yanked backwards at speed: brake hard, keep wheels straight.
-      cmd.throttle = -input.magnitude;
-      cmd.steer = 0;
+    } else if (behind) {
+      // Forward U-turn: full lock, scrubbing speed first if moving fast.
+      cmd.steer = this.uTurnSign;
+      cmd.throttle = input.magnitude * (ctx.forwardSpeed > UTURN_BRAKE_SPEED ? -0.6 : 0.65);
     } else {
       cmd.steer = clamp(diff / 0.55, -1, 1);
       // Ease off the gas a bit for very tight turns so the car pivots nicely.
       cmd.throttle = input.magnitude * (1 - 0.35 * smoothstep(0.9, 2.2, absDiff));
+
+      // Grinding against a collider while the stick points elsewhere → escape in reverse.
+      const grinding = ctx.blocked && cmd.throttle > 0.3 && Math.abs(ctx.forwardSpeed) < 0.8 && absDiff > 0.5;
+      this.stuckT = grinding ? this.stuckT + dt : 0;
+      if (this.stuckT > STUCK_TIME) {
+        this.stuckT = 0;
+        this.escapeT = ESCAPE_TIME;
+      }
     }
     return cmd;
   }

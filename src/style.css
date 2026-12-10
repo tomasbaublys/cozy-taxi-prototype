@@ -71,3 +71,60 @@ body { display: flex; align-items: center; justify-content: center; }
 
 @keyframes pop { 0% { transform: scale(0.6); } 60% { transform: scale(1.12); } 100% { transform: scale(1); } }
 @keyframes burst { 0% { transform: scale(1); opacity: 1; } 100% { transform: scale(1.5); opacity: 0; } }
+
+/* --- M3a: ride rings, cash --- */
+.enter-ring.ring-pickup .ring-fg { stroke: #ff6b5a; }
+.enter-ring.ring-dropoff .ring-fg { stroke: #4fd1b5; }
+.cash-hud {
+  position: absolute; right: 12px; top: 12px; padding: 6px 14px 6px 6px; border-radius: 999px;
+  display: flex; align-items: center; gap: 8px; pointer-events: none;
+  background: rgba(43, 34, 48, 0.72); color: #fff4e2;
+  font: 800 20px/1 ui-rounded, system-ui, sans-serif; font-variant-numeric: tabular-nums;
+  box-shadow: 0 4px 10px rgba(30, 20, 30, 0.3);
+}
+.cash-icon {
+  width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center;
+  background: #ffc531; color: #6b4a12; font-size: 16px;
+}
+.cash-hud.bounce { animation: cash-bounce 0.25s cubic-bezier(0.3, 1.8, 0.5, 1); }
+@keyframes cash-bounce { 0% { transform: scale(1); } 50% { transform: scale(1.14); } 100% { transform: scale(1); } }
+.fare-pop {
+  position: absolute; transform: translate(-50%, -50%); pointer-events: none; white-space: nowrap;
+  font: 900 30px/1 ui-rounded, system-ui, sans-serif; color: #ffd84a;
+  -webkit-text-stroke: 1.5px #6b4a12; text-shadow: 0 4px 0 rgba(60, 40, 20, 0.35);
+  animation: fare-rise 1.3s ease-out forwards;
+}
+@keyframes fare-rise {
+  0% { opacity: 0; transform: translate(-50%, -30%) scale(0.5); }
+  15% { opacity: 1; transform: translate(-50%, -60%) scale(1.2); }
+  30% { transform: translate(-50%, -70%) scale(1); }
+  100% { opacity: 0; transform: translate(-50%, -180%) scale(1); }
+}
+.coin {
+  position: absolute; left: -11px; top: -11px; width: 22px; height: 22px; border-radius: 50%;
+  background: radial-gradient(circle at 35% 35%, #fff0a8, #ffc531 55%, #d99a12);
+  box-shadow: 0 2px 3px rgba(60, 40, 20, 0.35); pointer-events: none;
+  transition: transform 0.18s cubic-bezier(0.2, 1.4, 0.5, 1);
+}
+.coin.fly { transition: transform 0.5s cubic-bezier(0.55, 0, 0.8, 0.4); }
+
+/* --- M3a polish: off-screen target indicator --- */
+.edge-ind {
+  position: absolute; left: 0; top: 0; width: 0; height: 0; pointer-events: none;
+  opacity: 0; transition: opacity 0.2s; will-change: transform;
+}
+.edge-ind.visible { opacity: 1; }
+.edge-icon {
+  position: absolute; left: -22px; top: -22px; width: 44px; height: 44px; border-radius: 50%;
+  display: grid; place-items: center; font-size: 22px; background: #fff4e2;
+  box-shadow: 0 0 0 4px #ff6b5a, 0 6px 12px rgba(60, 40, 20, 0.3);
+  animation: edge-pulse 1s ease-in-out infinite;
+}
+.edge-ind[data-variant='dropoff'] .edge-icon { box-shadow: 0 0 0 4px #4fd1b5, 0 6px 12px rgba(60, 40, 20, 0.3); }
+.edge-arrow {
+  position: absolute; left: -9px; top: -11px; width: 0; height: 0;
+  border-top: 11px solid transparent; border-bottom: 11px solid transparent; border-left: 18px solid #ff6b5a;
+  transform-origin: 9px 11px;
+}
+.edge-ind[data-variant='dropoff'] .edge-arrow { border-left-color: #4fd1b5; }
+@keyframes edge-pulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.1); } }

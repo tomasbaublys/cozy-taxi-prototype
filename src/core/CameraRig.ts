@@ -55,8 +55,9 @@ export class CameraRig {
 
   update(dt: number, target: THREE.Vector3, velocity: THREE.Vector3, speedRatio: number): void {
     // Look ahead in the direction of travel so the player sees what's coming.
-    this.tmp.copy(velocity).multiplyScalar(0.38);
-    const maxAhead = 6.5;
+    // Kept modest so targets ahead don't slide under the top HUD.
+    this.tmp.copy(velocity).multiplyScalar(0.28);
+    const maxAhead = 4.5;
     if (this.tmp.length() > maxAhead) this.tmp.setLength(maxAhead);
     this.lookAhead.x = damp(this.lookAhead.x, this.tmp.x, 2.6, dt);
     this.lookAhead.z = damp(this.lookAhead.z, this.tmp.z, 2.6, dt);
