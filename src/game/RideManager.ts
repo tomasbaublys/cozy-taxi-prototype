@@ -22,6 +22,10 @@ export const AUTO_BRAKE_SPEED = 45 / 3.6;
 /** Target assist ramps in from this distance (full at ASSIST_FULL): lower top speed, tighter steering. */
 export const ASSIST_START = 15;
 export const ASSIST_FULL = 9;
+/** A waiting passenger grabs the cab only if it heads at them (±50°, path within 3 m) or crawls (<15 km/h). */
+const ENGAGE_COS = Math.cos((50 * Math.PI) / 180);
+const ENGAGE_MISS = 3;
+const ENGAGE_SLOW = 15 / 3.6;
 const RING_TIME = 0.6;
 const RESPAWN_DELAY = 1.2;
 const DROP_HOLD_TIME = 0.5; // cab held only until the passenger clears the door
@@ -48,10 +52,7 @@ export class RideManager {
   onPayout: ((payout: Payout, at: THREE.Vector3) => void) | null = null;
   /** Fare-meter upgrade multiplier (fares and tips). */
   fareMult = 1;
-  /**
-   * False while the arrow points elsewhere (garage). Only dims the waiting passenger's beacon: if
-   * the player drives to them anyway they still get full assist + auto-brake (never a soft-lock).
-   */
+  /** False while the arrow points elsewhere (garage): only dims the beacon (pickup uses heading). */
   isGuidanceTarget = true;
   private readonly tracker = new RideTracker();
 
@@ -114,14 +115,14 @@ export class RideManager {
         }
         break;
       case 'Waiting':
-        if (this.updateZone(dt) && this.pickup) this.startPickup();
+        if (this.updateZone(dt, this.approaching()) && this.pickup) this.startPickup();
         break;
       case 'PickingUp':
         if (this.passenger.walkDone) this.finishPickup();
         break;
       case 'Riding':
         this.tracker.update(dt, this.taxi, this.player.acceptsDriveInput);
-        if (this.updateZone(dt)) this.startDropOff();
+        if (this.updateZone(dt, true)) this.startDropOff();
         break;
       case 'DroppingOff':
         if (this.passenger.walkDone) {
@@ -131,7 +132,8 @@ export class RideManager {
         break;
     }
     this.taxi.brakeHold = this.holdsCab;
-    const seeking = (this.mode === 'Waiting' || this.mode === 'Riding') && this.player.acceptsDriveInput;
+    const seeking = this.player.acceptsDriveInput
+      && (this.mode === 'Riding' || (this.mode === 'Waiting' && (this.braking || this.approaching())));
     const d = Math.hypot(cab.x - this.target.x, cab.z - this.target.z);
     this.taxi.assist = seeking ? 1 - smoothstep(ASSIST_FULL, ASSIST_START, d) : 0;
     this.pickupBeacon.update(dt, this.mode === 'Waiting' && this.inZone, !this.isGuidanceTarget);
@@ -148,7 +150,19 @@ export class RideManager {
   }
 
   /** Ring logic shared by pickup and drop-off. Returns true when the ring completes. */
-  private updateZone(dt: number): boolean {
+  /** Is the cab coming for the waiting passenger (heading at them, crawling, or right there)? */
+  private approaching(): boolean {
+    const t = this.taxi;
+    const dx = this.target.x - t.position.x;
+    const dz = this.target.z - t.position.z;
+    const d = Math.hypot(dx, dz);
+    if (d < 2.5 || t.speed < ENGAGE_SLOW) return true;
+    const along = (t.velocity.x * dx + t.velocity.z * dz) / t.speed;
+    const miss = Math.abs(t.velocity.x * dz - t.velocity.z * dx) / t.speed; // how far the path passes them
+    return along / d > ENGAGE_COS && miss < ENGAGE_MISS;
+  }
+
+  private updateZone(dt: number, engaged: boolean): boolean {
     // Any part of the cab's body over the ring counts, not only its centre.
     this.inZone = cabOverlapsCircle(this.taxi, this.target.x, this.target.z, ZONE_RADIUS);
     const driving = this.player.acceptsDriveInput; // on foot or exiting = ride paused
@@ -158,9 +172,9 @@ export class RideManager {
       this.braking = false;
       return false;
     }
-    // Slow enough inside the zone → latch the auto-brake until the ring completes. Same for every
-    // waiting passenger and destination, whether or not the arrow currently points here.
-    if (!this.braking && this.taxi.speed < AUTO_BRAKE_SPEED) this.braking = true;
+    // Coming for this zone and slow enough → latch the auto-brake until the ring completes
+    // (destinations always; waiting passengers when approached, whatever the arrow shows).
+    if (!this.braking && engaged && this.taxi.speed < AUTO_BRAKE_SPEED) this.braking = true;
     this.filling = this.braking && this.taxi.speed < STOP_SPEED;
     if (this.filling) this.progress = Math.min(1, this.progress + dt / RING_TIME);
     return this.progress >= 1;

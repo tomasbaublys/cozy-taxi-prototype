@@ -1,60 +1,71 @@
 import { describe, expect, it } from 'vitest';
+import type { AABB } from '../src/core/Collision';
 import type { DriveCommand } from '../src/core/DriveController';
 import { clamp, wrapAngle } from '../src/core/MathUtils';
 import { Beacon } from '../src/entities/Beacon';
 import { Passenger } from '../src/entities/Passenger';
 import { Taxi } from '../src/entities/Taxi';
+import { GARAGE_POS, GarageZone } from '../src/game/GarageZone';
 import type { PlayerState } from '../src/game/PlayerState';
 import { RideManager, ZONE_RADIUS } from '../src/game/RideManager';
-import { SPOTS, type Spot } from '../src/game/RideSpots';
+import type { Spot } from '../src/game/RideSpots';
 
 const DT = 1 / 60;
 const PARKED: DriveCommand = { throttle: 0, steer: 0, handbrake: false };
 
+interface Run { mode: string; garageOpen: boolean; seconds: number }
+
 /**
- * Regression: after a drop-off with an affordable upgrade the arrow guides to the garage, so the
- * waiting passenger is not the "current guidance target". Driving to them anyway at 30–40 km/h used
- * to circle inside their ring forever (zone only reacted below 15 km/h, no assist).
+ * Headless sim of the real Taxi + RideManager + GarageZone at 60 Hz, stepped in the same order as
+ * CoreLoop, with the garage as the arrow target (affordable upgrade after a drop-off). A simple
+ * "thumb" driver steers at `aim` and holds `cruiseKmh`.
  */
-function driveToWaitingPassenger(garageGuided: boolean, cruiseKmh: number): { mode: string; seconds: number } {
+function simulate(passenger: Spot, start: { x: number; z: number }, aim: { x: number; z: number }, cruiseKmh: number): Run {
   const taxi = new Taxi();
   const player = { acceptsDriveInput: true, isDriving: true } as unknown as PlayerState;
-  const ride = new RideManager(new Passenger(), taxi, player, [], new Beacon(0xffffff, ZONE_RADIUS, false),
+  const colliders: AABB[] = [];
+  const ride = new RideManager(new Passenger(), taxi, player, colliders, new Beacon(0xffffff, ZONE_RADIUS, false),
     new Beacon(0xffffff, ZONE_RADIUS, true));
-  const spot = SPOTS[0] as Spot;
-  (ride as unknown as { spawnPassenger(s: Spot): void }).spawnPassenger(spot);
+  const garage = new GarageZone(taxi, player);
+  (ride as unknown as { spawnPassenger(s: Spot): void }).spawnPassenger(passenger);
 
-  // Arrive from 35 m out, already cruising (no colliders: this tests the zone logic only).
-  taxi.position.set(spot.x, 0, spot.z - 35);
-  taxi.yaw = 0;
-  taxi.velocity.set(0, 0, cruiseKmh / 3.6);
+  taxi.position.set(start.x, 0, start.z);
+  taxi.yaw = Math.atan2(aim.x - start.x, aim.z - start.z);
+  taxi.velocity.set(Math.sin(taxi.yaw), 0, Math.cos(taxi.yaw)).multiplyScalar(cruiseKmh / 3.6);
   const cmd: DriveCommand = { throttle: 0, steer: 0, handbrake: false };
   for (let i = 0; i < 60 * 30; i++) {
-    ride.isGuidanceTarget = !garageGuided;
+    ride.isGuidanceTarget = false; // arrow points at the garage
     ride.update(DT);
-    if (ride.mode !== 'Waiting') return { mode: ride.mode, seconds: i * DT };
-    // Simple "steer at the passenger, hold cruise speed" driver (like a thumb on the stick).
-    const dx = spot.x - taxi.position.x;
-    const dz = spot.z - taxi.position.z;
+    garage.update(DT, true, 1);
+    if (ride.mode !== 'Waiting' || garage.open) return { mode: ride.mode, garageOpen: garage.open, seconds: i * DT };
+    const dx = aim.x - taxi.position.x;
+    const dz = aim.z - taxi.position.z;
     cmd.steer = clamp(wrapAngle(Math.atan2(dx, dz) - taxi.yaw) / 0.8, -1, 1);
     cmd.throttle = taxi.speed * 3.6 < cruiseKmh ? 1 : 0;
-    taxi.update(DT, ride.holdsCab ? PARKED : cmd, []);
+    taxi.update(DT, ride.holdsCab || garage.holdsCab ? PARKED : cmd, colliders);
   }
-  return { mode: ride.mode, seconds: 30 };
+  return { mode: ride.mode, garageOpen: garage.open, seconds: 30 };
 }
 
 describe('waiting passenger while the garage is the guidance target', () => {
-  for (const kmh of [30, 40, 55]) {
-    it(`picks up when driven to at ${kmh} km/h`, () => {
-      const r = driveToWaitingPassenger(true, kmh);
+  // Along the main road toward the garage pad; the passenger stands 4.5 m beside the route,
+  // so the cab's body sweeps through their ring on the way.
+  const roadside: Spot = { name: 'Roadside', x: GARAGE_POS.x - 25, z: GARAGE_POS.z + 4.5 };
+  const start = { x: GARAGE_POS.x - 50, z: GARAGE_POS.z };
+
+  for (const kmh of [40, 54]) {
+    it(`driving past at ${kmh} km/h toward the garage: no pickup, garage opens`, () => {
+      const r = simulate(roadside, start, GARAGE_POS, kmh);
+      expect(r.mode).toBe('Waiting');
+      expect(r.garageOpen).toBe(true);
+    });
+  }
+
+  for (const kmh of [30, 40, 54]) {
+    it(`heading at the passenger at ${kmh} km/h: picked up (no soft-lock)`, () => {
+      const r = simulate(roadside, { x: roadside.x, z: roadside.z - 35 }, roadside, kmh);
       expect(r.mode).toBe('PickingUp');
       expect(r.seconds).toBeLessThan(8);
     });
   }
-
-  it('still picks up normally when the passenger is the guidance target', () => {
-    const r = driveToWaitingPassenger(false, 40);
-    expect(r.mode).toBe('PickingUp');
-    expect(r.seconds).toBeLessThan(8);
-  });
 });

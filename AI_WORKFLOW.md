@@ -296,3 +296,24 @@ Rides completed, but the cab tended to circle the target instead of driving in. 
   - The Playwright autopilot (straight-line, so optimistic) completed 8 rides of 9.6–13.5 s driving each, and every pickup, including ones made while the garage was guided.
   - Scaled from the user's 14–24 s at 48 km/h, human rides should be about 12–21 s.
   - `tsc` and `vite build` pass. The fallback with GLBs blocked ran with no errors.
+
+### M4.7: Heading-based pickup engagement + audio unlock
+- **Regression from M4.6, found by the user's touch-emulation test:**
+  - Every waiting passenger grabbed the cab, so driving to the garage picked up a roadside passenger on the way, twice. The shop never opened, and the playtest ended at $474 with nothing bought.
+  - **Fix:** a waiting passenger's assist and auto-brake engage only if the cab is crawling (under 15 km/h), right beside them (under 2.5 m), or heading at them.
+  - "Heading at them" means the velocity is within 50° of their direction and the cab's path passes within 3 m of them.
+  - The 3 m miss check was added after reasoning through the test: with the angle check alone, a passenger 4.5 m beside the road is inside the 50° cone from 15 m out, so they would still grab the cab.
+  - Once the brake latches it holds, so a pickup that has started can't be cancelled by the assist's own steering. Destinations always engage.
+- **Tests (`npm test`, 5 cases):**
+  - (a) Garage-guided, driving along the road past a passenger standing 4.5 m beside it, at 40 and 54 km/h: the passenger stays `Waiting` and `GarageZone.open` becomes true.
+  - (b) Garage-guided, heading at the passenger at 30, 40 and 54 km/h: `PickingUp` within 8 s, so the M4.6 soft-lock stays fixed.
+  - Checked that (a) fails on the M4.6 code (2 failures) and passes with the fix.
+- **Audio unlock:**
+  - A finger's `pointerdown` is not a user-activation event, so the AudioContext was created suspended (autoplay warning) and never resumed on mobile.
+  - `Sfx.unlock()` now only creates or resumes the context while `navigator.userActivation.isActive`, and plays a 1-sample silent buffer (iOS).
+  - `installAutoUnlock()` listens in the capture phase for `pointerup`, `touchend`, `click`, `keydown` and `mousedown`, until the context is `running`.
+  - Verified in Playwright Pixel 7 emulation: no context before input, `running` after the first tap, no console warnings.
+- **Verification:**
+  - `tsc` and `vite build` pass; 5/5 tests pass.
+  - The ride bot still completes every pickup (5 rides, 9–15 s of driving each).
+  - The fallback with GLBs blocked ran with no errors.

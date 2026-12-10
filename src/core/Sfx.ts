@@ -17,14 +17,42 @@ class Sfx {
   private readonly listeners: Listener[] = [];
   muted = false;
 
-  /** Must be called from a user gesture (browser autoplay policy). */
+  /**
+   * Creates / resumes the AudioContext, but only inside a real user activation (otherwise browsers
+   * log the autoplay warning and leave it suspended). Safe to call from any input handler.
+   */
   unlock(): void {
-    if (this.ctx) {
-      void this.ctx.resume();
-      return;
+    if (this.ctx?.state === 'running') return;
+    const activation = (navigator as Navigator & { userActivation?: { isActive: boolean } }).userActivation;
+    if (activation && !activation.isActive) return;
+    if (!this.ctx) {
+      const Ctor = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+      if (!Ctor) return;
+      this.ctx = new Ctor();
     }
-    const Ctor = window.AudioContext;
-    if (Ctor) this.ctx = new Ctor();
+    void this.ctx.resume();
+    // iOS Safari: playing a 1-sample silent buffer inside the gesture fully unlocks output.
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.ctx.createBuffer(1, 1, 22050);
+    src.connect(this.ctx.destination);
+    src.start(0);
+  }
+
+  /**
+   * Unlock on the first activation-granting event (a touch's pointerup / touchend, a click, a key).
+   * pointerdown from a finger does NOT grant activation, so it can't be relied on alone.
+   * Listeners stay until the context is actually running.
+   */
+  installAutoUnlock(): void {
+    const events = ['pointerup', 'touchend', 'click', 'keydown', 'mousedown'] as const;
+    const handler = (): void => {
+      this.unlock();
+      if (this.ctx?.state === 'running') for (const e of events) window.removeEventListener(e, handler, true);
+      else void this.ctx?.resume().then(() => {
+        if (this.ctx?.state === 'running') for (const e of events) window.removeEventListener(e, handler, true);
+      });
+    };
+    for (const e of events) window.addEventListener(e, handler, { capture: true, passive: true });
   }
 
   on(listener: Listener): void {

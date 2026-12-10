@@ -78,7 +78,7 @@ export class Game {
       this.hud.hideHint();
       sfx.unlock();
     };
-    container.addEventListener('pointerdown', () => sfx.unlock());
+    sfx.installAutoUnlock(); // first tap / click / key creates + resumes the AudioContext
 
     this.scene.add(
       this.arena.group, this.taxi.rig.root, this.player.root,
