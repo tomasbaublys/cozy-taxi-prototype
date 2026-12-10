@@ -20,3 +20,13 @@
    - Exact command to run and test.
    - A concise `git commit` message following Conventional Commits (e.g., `feat(m1): ...`).
    - 2–3 targeted questions to tune the gameplay feel before moving on.
+4. **UPDATE `AI_WORKFLOW.md`:** At the end of every milestone, add its key decisions, reverted ideas and verification notes to `AI_WORKFLOW.md`.
+
+## Milestone Plan
+- **M1** ✅ Portrait canvas, input, arcade driving
+- **M2** ✅ On-foot player, enter/exit cab with progress ring
+- **M3a** Passengers, pickup/drop-off, 3D route arrow, fares
+- **M3b** Tips, spending cash, 2–3 upgrades
+- **M4** Blender MCP low-poly `.glb` models (taxi, buildings, trees, passengers)
+- **M5** Intro hook (<15 s first input, ≤60 s intro), 10 measured objectives (30–90 s each, ~10–15 min total) that teach the core loop, final UI
+- **M6** Real-phone testing: stable fps, no stuck states, objective timings measured
