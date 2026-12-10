@@ -20,7 +20,11 @@ const KEY_DOWN = ['KeyS', 'ArrowDown'];
 const KEY_LEFT = ['KeyA', 'ArrowLeft'];
 const KEY_RIGHT = ['KeyD', 'ArrowRight'];
 const KEY_HANDBRAKE = ['Space', 'ShiftLeft', 'ShiftRight'];
-const HANDLED = new Set([...KEY_UP, ...KEY_DOWN, ...KEY_LEFT, ...KEY_RIGHT, ...KEY_HANDBRAKE]);
+const KEY_ACTION = ['KeyE'];
+const HANDLED = new Set([...KEY_UP, ...KEY_DOWN, ...KEY_LEFT, ...KEY_RIGHT, ...KEY_HANDBRAKE, ...KEY_ACTION]);
+
+/** Elements marked with this attribute (on-screen buttons) never start the thumbstick. */
+export const UI_ATTR = 'data-ui';
 
 export class Input {
   /** Max knob travel in CSS px. */
@@ -39,6 +43,8 @@ export class Input {
   private readonly rawStick = { x: 0, y: 0 };
   private readonly keys = new Set<string>();
   private hadInput = false;
+  private touchHandbrake = false;
+  private actionQueued = false;
   readonly state: InputState = {
     x: 0,
     y: 0,
@@ -94,8 +100,27 @@ export class Input {
     s.x = damp(s.x, tx, rate, dt);
     s.y = damp(s.y, ty, rate, dt);
     s.magnitude = Math.min(1, Math.hypot(s.x, s.y));
-    s.handbrake = this.axis(KEY_HANDBRAKE) > 0;
+    s.handbrake = this.touchHandbrake || this.axis(KEY_HANDBRAKE) > 0;
     s.source = source;
+  }
+
+  /** Held state of the on-screen drift button (independent pointer → multi-touch safe). */
+  setTouchHandbrake(down: boolean): void {
+    this.touchHandbrake = down;
+    if (down) this.markInput();
+  }
+
+  /** Queue a one-shot action (E key / Exit button). */
+  requestAction(): void {
+    this.actionQueued = true;
+    this.markInput();
+  }
+
+  /** Returns and clears the queued action. Call once per frame so presses never go stale. */
+  consumeAction(): boolean {
+    const a = this.actionQueued;
+    this.actionQueued = false;
+    return a;
   }
 
   private axis(codes: string[]): number {
@@ -115,6 +140,7 @@ export class Input {
 
   private readonly onPointerDown = (e: PointerEvent): void => {
     if (this.pointerId !== null) return;
+    if (e.target instanceof Element && e.target.closest(`[${UI_ATTR}]`)) return;
     e.preventDefault();
     this.pointerId = e.pointerId;
     this.el.setPointerCapture(e.pointerId);
@@ -156,6 +182,7 @@ export class Input {
   private readonly onKeyDown = (e: KeyboardEvent): void => {
     if (!HANDLED.has(e.code)) return;
     e.preventDefault();
+    if (KEY_ACTION.includes(e.code) && !e.repeat) this.actionQueued = true;
     this.keys.add(e.code);
     this.markInput();
   };
@@ -166,6 +193,8 @@ export class Input {
 
   private readonly reset = (): void => {
     this.keys.clear();
+    this.touchHandbrake = false;
+    this.actionQueued = false;
     this.pointerId = null;
     this.stickActive = false;
     this.rawStick.x = this.rawStick.y = 0;

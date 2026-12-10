@@ -7,8 +7,14 @@ import { clamp, damp } from './MathUtils';
  */
 export class CameraRig {
   readonly camera: THREE.PerspectiveCamera;
-  /** Offset from the focus point (fixed yaw: screen-up == world +Z). */
+  /** Driving offset from the focus point (fixed yaw: screen-up == world +Z). */
   private readonly offset = new THREE.Vector3(0, 23, -14);
+  /** Closer on-foot framing; same yaw so screen-relative controls never flip. */
+  private readonly footOffset = new THREE.Vector3(0, 13.5, -8.2);
+  private readonly blendedOffset = new THREE.Vector3();
+  /** 0 = driving framing, 1 = on-foot framing (smoothly damped). */
+  private footBlend = 1;
+  private footTarget = 1;
   private readonly lookAhead = new THREE.Vector3();
   private readonly focus = new THREE.Vector3();
   private readonly desiredPos = new THREE.Vector3();
@@ -33,10 +39,17 @@ export class CameraRig {
     this.camera.updateProjectionMatrix();
   }
 
+  /** Blend toward on-foot (true) or driving (false) framing. */
+  setOnFoot(onFoot: boolean): void {
+    this.footTarget = onFoot ? 1 : 0;
+  }
+
   snapTo(target: THREE.Vector3): void {
     this.focus.copy(target);
     this.lookAhead.set(0, 0, 0);
-    this.camera.position.copy(target).add(this.offset);
+    this.footBlend = this.footTarget;
+    this.blendedOffset.lerpVectors(this.offset, this.footOffset, this.footBlend);
+    this.camera.position.copy(target).add(this.blendedOffset);
     this.camera.lookAt(target);
   }
 
@@ -53,7 +66,10 @@ export class CameraRig {
     this.focus.y = 0;
 
     this.zoom = damp(this.zoom, 1 + clamp(speedRatio, 0, 1) * 0.16, 2, dt);
-    this.desiredPos.copy(this.offset).multiplyScalar(this.zoom).add(this.focus);
+    this.footBlend = damp(this.footBlend, this.footTarget, 2.4, dt);
+    const ease = this.footBlend * this.footBlend * (3 - 2 * this.footBlend);
+    this.blendedOffset.lerpVectors(this.offset, this.footOffset, ease);
+    this.desiredPos.copy(this.blendedOffset).multiplyScalar(this.zoom).add(this.focus);
 
     const p = this.camera.position;
     p.x = damp(p.x, this.desiredPos.x, 9, dt);

@@ -14,6 +14,7 @@ export const TAXI_TUNING = {
   coastDecel: 5,
   drag: 0.35,
   handbrakeDecel: 9,
+  parkedDecel: 30,
   wheelBase: 2.3,
   maxSteerLow: 0.62,
   maxSteerHigh: 0.26,
@@ -55,6 +56,8 @@ export class Taxi {
   throttle = 0;
   /** Strongest impact this frame (m/s), for future screen shake / SFX. */
   lastImpact = 0;
+  /** Parked & empty: parking brake holds the car, steering recentres. */
+  parked = false;
 
   private pitch = 0;
   private pitchVel = 0;
@@ -106,6 +109,10 @@ export class Taxi {
     }
     const resist = (Math.abs(t) < 0.05 ? T.coastDecel : 0) + Math.abs(vF) * T.drag + (cmd.handbrake ? T.handbrakeDecel : 0);
     vF = moveToward(vF, 0, resist * dt);
+    if (this.parked) {
+      vF = moveToward(vF, 0, T.parkedDecel * dt);
+      vL = moveToward(vL, 0, T.parkedDecel * dt);
+    }
 
     // 4) Lateral traction curve with hysteresis → controlled drift, never ice.
     const slip = Math.abs(vL);
@@ -188,6 +195,12 @@ export class Taxi {
     for (const p of frontPivots) p.rotation.y = this.steerAngle;
     this.wheelSpin += (this.forwardSpeed * dt) / WHEEL_RADIUS;
     for (const w of wheels) w.rotation.x = this.wheelSpin;
+  }
+
+  /** Suspension kick, e.g. someone getting in (side: +1 = car's +X / driver side). */
+  bump(side: number, strength = 1): void {
+    this.rollVel -= side * 0.9 * strength;
+    this.pitchVel += 0.35 * strength;
   }
 
   /** World positions of the rear tires' contact patches. */

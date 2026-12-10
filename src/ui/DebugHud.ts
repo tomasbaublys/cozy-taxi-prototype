@@ -9,7 +9,7 @@ export class DebugHud {
   constructor(parent: HTMLElement) {
     this.hud.className = 'hud';
     this.hint.className = 'hint';
-    this.hint.textContent = 'Drag anywhere to drive · WASD / Arrows · Space = drift';
+    this.hint.textContent = 'Drag anywhere to move · WASD / Arrows · walk to your taxi';
     parent.append(this.hud, this.hint);
   }
 
@@ -17,7 +17,7 @@ export class DebugHud {
     this.hint.classList.add('hidden');
   }
 
-  update(dt: number, speed: number, drift: number, source: string): void {
+  update(dt: number, speed: number, drift: number, source: string, mode: string): void {
     this.frames++;
     this.acc += dt;
     if (this.acc < 0.25) return;
@@ -26,6 +26,6 @@ export class DebugHud {
     this.acc = 0;
     const kmh = Math.round(speed * 3.6);
     const bar = '■'.repeat(Math.round(drift * 8)).padEnd(8, '·');
-    this.hud.textContent = `${this.fps} fps\n${kmh} km/h\ndrift ${bar}\ninput ${source}`;
+    this.hud.textContent = `${this.fps} fps · ${mode}\n${kmh} km/h\ndrift ${bar}\ninput ${source}`;
   }
 }

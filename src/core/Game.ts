@@ -1,17 +1,24 @@
 import * as THREE from 'three';
 import { CameraRig } from './CameraRig';
-import { DriveController } from './DriveController';
+import { type DriveCommand, DriveController } from './DriveController';
 import { Input } from './Input';
 import { Lighting } from './Lighting';
+import { sfx } from './Sfx';
 import { buildArena, type Arena } from '../entities/Arena';
 import { Dust } from '../entities/Dust';
+import { Player } from '../entities/Player';
 import { SkidMarks } from '../entities/SkidMarks';
 import { Taxi } from '../entities/Taxi';
+import { PlayerState } from '../game/PlayerState';
+import { ActionButtons } from '../ui/ActionButtons';
 import { DebugHud } from '../ui/DebugHud';
+import { EnterRing } from '../ui/EnterRing';
 import { Joystick } from '../ui/Joystick';
 
 const MAX_FRAME_DT = 1 / 20;
 const STEP = 1 / 60;
+/** Command fed to the taxi while nobody is driving (parking brake handled by Taxi.parked). */
+const PARKED: DriveCommand = { throttle: 0, steer: 0, handbrake: false };
 
 export class Game {
   private readonly renderer: THREE.WebGLRenderer;
@@ -22,10 +29,16 @@ export class Game {
   private readonly drive = new DriveController();
   private readonly arena: Arena;
   private readonly taxi = new Taxi();
+  private readonly player = new Player();
+  private readonly playerState: PlayerState;
   private readonly skids = new SkidMarks();
   private readonly dust = new Dust();
   private readonly joystick: Joystick;
   private readonly hud: DebugHud;
+  private readonly enterRing: EnterRing;
+  private readonly buttons: ActionButtons;
+  private viewW = 1;
+  private viewH = 1;
   private readonly timer = new THREE.Timer();
   private readonly wheelL = new THREE.Vector3();
   private readonly wheelR = new THREE.Vector3();
@@ -43,15 +56,30 @@ export class Game {
     this.cameraRig = new CameraRig(9 / 16);
     this.lighting = new Lighting(this.scene);
     this.arena = buildArena();
-    this.scene.add(this.arena.group, this.taxi.rig.root, this.skids.mesh, this.dust.mesh);
+    this.playerState = new PlayerState(this.player, this.taxi, this.arena.colliders);
 
     this.input = new Input(container);
     this.joystick = new Joystick(container, this.input);
+    this.enterRing = new EnterRing(container, this.playerState);
+    this.buttons = new ActionButtons(container, this.input, this.playerState);
     this.hud = new DebugHud(container);
-    this.input.onFirstInput = () => this.hud.hideHint();
+    this.input.onFirstInput = () => {
+      this.hud.hideHint();
+      sfx.unlock();
+    };
+    container.addEventListener('pointerdown', () => sfx.unlock());
 
+    this.scene.add(
+      this.arena.group, this.taxi.rig.root, this.player.root,
+      this.skids.mesh, this.dust.mesh, this.enterRing.marker,
+    );
+
+    // Start on foot a few metres from the parked cab, facing its driver door.
     this.taxi.position.set(0, 0, 0);
-    this.cameraRig.snapTo(this.taxi.position);
+    this.taxi.update(0.001, PARKED, this.arena.colliders); // sync mesh
+    this.player.place(4.2, -3.2, Math.atan2(-4.2, 3.2));
+    this.cameraRig.setOnFoot(true);
+    this.cameraRig.snapTo(this.player.position);
 
     window.addEventListener('resize', this.resize);
     window.visualViewport?.addEventListener('resize', this.resize);
@@ -80,6 +108,8 @@ export class Game {
     this.container.style.height = `${h}px`;
     this.container.classList.toggle('framed', !isPhone);
     this.renderer.setSize(w, h, false);
+    this.viewW = w;
+    this.viewH = h;
     this.cameraRig.setAspect(w / h);
   };
 
@@ -93,19 +123,32 @@ export class Game {
     const h = dt / steps;
     for (let i = 0; i < steps; i++) {
       this.input.update(h);
-      const cmd = this.drive.update(this.input.state, {
-        yaw: this.taxi.yaw,
-        forwardSpeed: this.taxi.forwardSpeed,
-        screenToWorld: this.cameraRig.screenToWorld,
-      });
+      // Consumed every step in every state, so a stale press can never fire later.
+      const action = this.input.consumeAction();
+      const s = this.input.state;
+      const move = this.cameraRig.screenToWorld(s.x, s.y);
+      this.playerState.update(h, move.x, move.z, action);
+
+      const cmd = this.playerState.isDriving
+        ? this.drive.update(s, {
+            yaw: this.taxi.yaw,
+            forwardSpeed: this.taxi.forwardSpeed,
+            screenToWorld: this.cameraRig.screenToWorld,
+          })
+        : PARKED;
       this.taxi.update(h, cmd, this.arena.colliders);
     }
 
+    const driving = this.playerState.isDriving;
+    const focus = driving ? this.taxi : this.player;
+    this.cameraRig.setOnFoot(!driving);
     this.updateEffects(dt);
-    this.cameraRig.update(dt, this.taxi.position, this.taxi.velocity, this.taxi.speedRatio);
-    this.lighting.follow(this.taxi.position);
+    this.cameraRig.update(dt, focus.position, focus.velocity, driving ? this.taxi.speedRatio : 0);
+    this.lighting.follow(focus.position);
     this.joystick.update();
-    this.hud.update(dt, this.taxi.speed, this.taxi.driftAmount, this.input.state.source);
+    this.enterRing.update(dt, this.cameraRig.camera, this.viewW, this.viewH);
+    this.buttons.update();
+    this.hud.update(dt, focus.speed, this.taxi.driftAmount, this.input.state.source, this.playerState.mode);
     this.renderer.render(this.scene, this.cameraRig.camera);
   };
 

@@ -36,3 +36,24 @@ export function pushCircleOutOfAABB(cx: number, cz: number, r: number, box: AABB
   if (m === back) return { nx: 0, nz: -1, depth: back + r };
   return { nx: 0, nz: 1, depth: front + r };
 }
+
+/**
+ * Circle vs oriented box (e.g. the parked taxi). `yaw` uses the game convention:
+ * local forward = (sin yaw, cos yaw), local side = (cos yaw, -sin yaw).
+ */
+export function pushCircleOutOfOBB(
+  cx: number, cz: number, r: number,
+  bx: number, bz: number, yaw: number, halfSide: number, halfLength: number,
+): Push | null {
+  const s = Math.sin(yaw);
+  const c = Math.cos(yaw);
+  const dx = cx - bx;
+  const dz = cz - bz;
+  // Into box space (u = side axis, v = forward axis).
+  const u = dx * c - dz * s;
+  const v = dx * s + dz * c;
+  const local = pushCircleOutOfAABB(u, v, r, { minX: -halfSide, maxX: halfSide, minZ: -halfLength, maxZ: halfLength });
+  if (!local) return null;
+  // Back to world: world = side * nu + forward * nv.
+  return { nx: local.nx * c + local.nz * s, nz: -local.nx * s + local.nz * c, depth: local.depth };
+}
