@@ -1,0 +1,5 @@
+node_modules/
+dist/
+.DS_Store
+*.local
+TaskAssignment_GamePrototyper_AI-2.pdf
