@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 
-/** Ground zone ring (radius = zone size) with an optional soft light pillar for destinations. */
+/** Ground zone ring (radius = zone size; thick enough to read from the zoomed-out camera) with an optional soft light pillar for destinations. */
 export class Beacon {
   readonly root = new THREE.Group();
   private readonly ringMat: THREE.MeshBasicMaterial;
@@ -11,12 +11,12 @@ export class Beacon {
 
   constructor(color: number, radius: number, withPillar: boolean) {
     this.ringMat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.55, depthWrite: false });
-    const ring = new THREE.Mesh(new THREE.RingGeometry(radius - 0.3, radius, 48).rotateX(-Math.PI / 2), this.ringMat);
+    const ring = new THREE.Mesh(new THREE.RingGeometry(radius - 0.55, radius, 48).rotateX(-Math.PI / 2), this.ringMat);
     ring.position.y = 0.035;
     ring.renderOrder = 2;
     const fill = new THREE.Mesh(
-      new THREE.CircleGeometry(radius - 0.3, 48).rotateX(-Math.PI / 2),
-      new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.12, depthWrite: false }),
+      new THREE.CircleGeometry(radius - 0.55, 48).rotateX(-Math.PI / 2),
+      new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.18, depthWrite: false }),
     );
     fill.position.y = 0.03;
     fill.renderOrder = 2;
@@ -52,7 +52,7 @@ export class Beacon {
     this.t += dt;
     this.glow += ((active ? 1 : 0) - this.glow) * (1 - Math.exp(-8 * dt));
     this.dimK += ((dim ? 1 : 0) - this.dimK) * (1 - Math.exp(-5 * dt));
-    this.ringMat.opacity = (0.45 + 0.4 * this.glow + Math.sin(this.t * 4) * 0.08) * (1 - 0.55 * this.dimK);
+    this.ringMat.opacity = (0.62 + 0.3 * this.glow + Math.sin(this.t * 4) * 0.08) * (1 - 0.55 * this.dimK);
     const s = 1 + Math.sin(this.t * 3) * 0.025 * (1 - this.glow);
     this.root.scale.set(s, 1, s);
     if (this.pillar) this.pillar.rotation.y = this.t * 0.6;

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { type AABB, pushCircleOutOfAABB, pushCircleOutOfOBB } from '../core/Collision';
 import { clamp, damp, wrapAngle } from '../core/MathUtils';
+import { buildPlayerParts } from './CharacterMesh';
 
 export const PLAYER_TUNING = {
   walkSpeed: 4.6,
@@ -20,15 +21,6 @@ export interface OrientedBlocker {
   halfLength: number;
 }
 
-const skin = 0xf2c6a0;
-
-function part(geo: THREE.BufferGeometry, color: number, x: number, y: number, z: number): THREE.Mesh {
-  const m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color, roughness: 0.8, flatShading: true }));
-  m.position.set(x, y, z);
-  m.castShadow = true;
-  return m;
-}
-
 /** Low-poly on-foot driver. Forward is local +Z (cap brim + nose point that way). */
 export class Player {
   readonly root = new THREE.Group();
@@ -37,22 +29,18 @@ export class Player {
   yaw = 0;
 
   private readonly body = new THREE.Group();
-  private readonly footL: THREE.Mesh;
-  private readonly footR: THREE.Mesh;
+  private readonly footL: THREE.Object3D;
+  private readonly footR: THREE.Object3D;
   private stepPhase = 0;
   private readonly target = new THREE.Vector3();
 
   constructor() {
     this.root.name = 'Player';
     this.root.add(this.body);
-    this.body.add(part(new THREE.CapsuleGeometry(0.34, 0.5, 3, 8), 0x4f9d8f, 0, 0.72, 0)); // sweater
-    this.body.add(part(new THREE.IcosahedronGeometry(0.3, 1), skin, 0, 1.38, 0)); // head
-    this.body.add(part(new THREE.CylinderGeometry(0.3, 0.31, 0.16, 10), 0xe8604c, 0, 1.6, 0)); // cap
-    this.body.add(part(new THREE.BoxGeometry(0.4, 0.05, 0.26), 0xe8604c, 0, 1.55, 0.3)); // brim
-    this.body.add(part(new THREE.BoxGeometry(0.08, 0.08, 0.1), skin, 0, 1.36, 0.3)); // nose
-    const footGeo = new THREE.BoxGeometry(0.17, 0.12, 0.3);
-    this.footL = part(footGeo, 0x3b3340, 0.15, 0.06, 0.02);
-    this.footR = part(footGeo, 0x3b3340, -0.15, 0.06, 0.02);
+    const parts = buildPlayerParts(); // Blender model, or greybox if it failed to load
+    this.body.add(parts.body);
+    this.footL = parts.footL;
+    this.footR = parts.footR;
     this.root.add(this.footL, this.footR);
   }
 

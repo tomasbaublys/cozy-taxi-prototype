@@ -1,55 +1,66 @@
 import * as THREE from 'three';
+import type { RoadDef } from './Layout';
 
-const TILE_M = 4; // world size of one paving tile
+const TEX_PX = 1024;
 
-/** Two-tone paving tile drawn once to a canvas and repeated (one texture, no extra draw calls). */
-function makeTileTexture(): THREE.CanvasTexture {
-  const size = 128;
+/** World → ground-texture painter (canvas px; 1 world metre = TEX_PX / extent px). */
+export interface GroundPainter {
+  g: CanvasRenderingContext2D;
+  px: (x: number) => number;
+  pz: (z: number) => number;
+  /** Metres → px. */
+  m: (metres: number) => number;
+}
+
+/**
+ * Soft grass for the whole ground in ONE texture (no tiles): low-frequency colour patches,
+ * tiny tufts, then whatever the layout paints on top (dirt paths, flower meadows, pond banks).
+ */
+function makeGrassTexture(extent: number, paint: (p: GroundPainter) => void): THREE.CanvasTexture {
   const c = document.createElement('canvas');
-  c.width = c.height = size;
+  c.width = c.height = TEX_PX;
   const g = c.getContext('2d');
   if (!g) throw new Error('2D canvas unavailable');
-  const half = size / 2;
-  const shades = ['#ead5b3', '#e3cba6', '#e5cea9', '#ecd8b8'];
-  shades.forEach((col, i) => {
-    g.fillStyle = col;
-    g.fillRect((i % 2) * half, Math.floor(i / 2) * half, half, half);
-  });
-  g.strokeStyle = '#cdb08a';
-  g.lineWidth = 3;
-  g.strokeRect(0, 0, size, size);
-  g.beginPath();
-  g.moveTo(half, 0); g.lineTo(half, size);
-  g.moveTo(0, half); g.lineTo(size, half);
-  g.lineWidth = 1.5;
-  g.stroke();
-
+  const k = TEX_PX / extent;
+  const p: GroundPainter = { g, px: (x) => (x + extent / 2) * k, pz: (z) => (z + extent / 2) * k, m: (v) => v * k };
+  g.fillStyle = '#9bd466';
+  g.fillRect(0, 0, TEX_PX, TEX_PX);
+  // Deterministic pseudo-random so the meadow looks the same each run.
+  let seed = 7;
+  const rnd = (): number => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  const blobs = ['#aadd74', '#8dca5a', '#b6e07c', '#84c056', '#a2d86c'];
+  for (let i = 0; i < 260; i++) {
+    const x = rnd() * TEX_PX;
+    const y = rnd() * TEX_PX;
+    const r = (6 + rnd() * 22) * k;
+    const grad = g.createRadialGradient(x, y, 0, x, y, r);
+    grad.addColorStop(0, `${blobs[i % blobs.length] ?? '#aadd74'}cc`);
+    grad.addColorStop(1, `${blobs[i % blobs.length] ?? '#aadd74'}00`);
+    g.fillStyle = grad;
+    g.fillRect(x - r, y - r, r * 2, r * 2);
+  }
+  for (let i = 0; i < 9000; i++) {
+    g.fillStyle = rnd() < 0.55 ? '#7fb852' : '#b5e286';
+    g.fillRect(rnd() * TEX_PX, rnd() * TEX_PX, 1.4, 1.4);
+  }
+  paint(p);
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
-  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
   tex.anisotropy = 4;
   return tex;
 }
 
-interface RoadDef {
-  /** Center line start / end (axis-aligned). */
-  x0: number; z0: number; x1: number; z1: number;
-  width: number;
-}
-
 /**
- * Paved ground plus a couple of asphalt roads with dashed center lines and edge lines.
- * High-frequency markings passing under the car are the main speed cue.
+ * Grass ground plus asphalt roads with dashed center lines and edge lines (roads are the only
+ * hard surface). High-frequency markings passing under the car are the main speed cue.
  */
-export function buildGround(halfSize: number, roads: RoadDef[]): THREE.Group {
+export function buildGround(halfSize: number, roads: readonly RoadDef[], decals: (p: GroundPainter) => void): THREE.Group {
   const group = new THREE.Group();
   const extent = halfSize * 4;
 
-  const tex = makeTileTexture();
-  tex.repeat.set(extent / TILE_M, extent / TILE_M);
   const ground = new THREE.Mesh(
     new THREE.PlaneGeometry(extent, extent),
-    new THREE.MeshStandardMaterial({ color: 0xffffff, map: tex, roughness: 1 }),
+    new THREE.MeshStandardMaterial({ color: 0xffffff, map: makeGrassTexture(extent, decals), roughness: 1 }),
   );
   ground.rotation.x = -Math.PI / 2;
   ground.receiveShadow = true;

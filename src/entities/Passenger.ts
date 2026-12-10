@@ -1,22 +1,14 @@
 import * as THREE from 'three';
 import { clamp, smoothstep } from '../core/MathUtils';
+import { SHOULDER, buildPassengerVariants } from './CharacterMesh';
 
 type Anim = 'hidden' | 'waiting' | 'walking';
 export type Reaction = 'happy' | 'grumpy' | null;
 const REACT_TIME = 0.8;
 
-const mat = (color: number, extra: Partial<THREE.MeshStandardMaterialParameters> = {}): THREE.MeshStandardMaterial =>
-  new THREE.MeshStandardMaterial({ color, roughness: 0.8, flatShading: true, ...extra });
-
-function part(geo: THREE.BufferGeometry, m: THREE.Material, x: number, y: number, z: number): THREE.Mesh {
-  const mesh = new THREE.Mesh(geo, m);
-  mesh.position.set(x, y, z);
-  mesh.castShadow = true;
-  return mesh;
-}
 
 /**
- * Low-poly fare (purple coat, distinct from the teal player). Waves at the cab while
+ * Low-poly fare (3 looks, none teal like the player). Waves at the cab while
  * waiting under a bobbing pin marker; walks with simple tweens for pickup / drop-off.
  */
 export class Passenger {
@@ -26,6 +18,8 @@ export class Passenger {
   private readonly body = new THREE.Group();
   private readonly arm = new THREE.Group();
   private readonly pin = new THREE.Group();
+  private readonly variants = buildPassengerVariants();
+  private variant = 0;
   private t = 0;
   private yaw = 0;
   private walkT = 0;
@@ -41,21 +35,20 @@ export class Passenger {
     this.root.name = 'Passenger';
     this.root.visible = false;
     this.root.add(this.body, this.pin);
-    const coat = mat(0x8e6fd8);
-    const skin = mat(0xe0a878);
-    this.body.add(part(new THREE.CapsuleGeometry(0.33, 0.55, 3, 8), coat, 0, 0.74, 0));
-    this.body.add(part(new THREE.IcosahedronGeometry(0.29, 1), skin, 0, 1.42, 0));
-    this.body.add(part(new THREE.BoxGeometry(0.56, 0.14, 0.5), mat(0x4a3630), 0, 1.62, -0.04)); // hair
-    this.body.add(part(new THREE.BoxGeometry(0.4, 0.3, 0.16), mat(0xf2c14e), 0, 0.82, -0.36)); // bag
-
+    // Every look is built once; showWaiting() swaps which one is visible.
+    for (const v of this.variants) {
+      this.body.add(v.body);
+      this.arm.add(v.arm);
+    }
+    this.setVariant(0);
     // Waving arm, pivot at the shoulder (character's right = local -X).
-    const armGeo = new THREE.BoxGeometry(0.13, 0.55, 0.13).translate(0, -0.27, 0);
-    this.arm.add(part(armGeo, coat, 0, 0, 0));
-    this.arm.position.set(-0.36, 1.05, 0);
+    this.arm.position.copy(SHOULDER);
     this.body.add(this.arm);
 
     // Pin marker: easy to spot from the car.
-    const pinMat = mat(0xff6b5a, { emissive: 0xff4a36, emissiveIntensity: 0.55 });
+    const pinMat = new THREE.MeshStandardMaterial({
+      color: 0xff6b5a, roughness: 0.8, flatShading: true, emissive: 0xff4a36, emissiveIntensity: 0.55,
+    });
     const cone = new THREE.Mesh(new THREE.ConeGeometry(0.32, 0.7, 4).rotateX(Math.PI), pinMat);
     const ball = new THREE.Mesh(new THREE.IcosahedronGeometry(0.36, 0), pinMat);
     ball.position.y = 0.45;
@@ -71,7 +64,17 @@ export class Passenger {
     return this.anim === 'walking' && this.walkT >= this.walkDur;
   }
 
+  /** Next look in the cycle, so consecutive fares look different. */
+  private setVariant(i: number): void {
+    this.variant = i % this.variants.length;
+    this.variants.forEach((v, k) => {
+      v.body.visible = k === this.variant;
+      v.arm.visible = k === this.variant;
+    });
+  }
+
   showWaiting(x: number, z: number): void {
+    this.setVariant(this.variant + 1);
     this.position.set(x, 0, z);
     this.anim = 'waiting';
     this.root.visible = true;

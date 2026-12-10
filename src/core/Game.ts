@@ -11,6 +11,8 @@ import { SkidMarks } from '../entities/SkidMarks';
 import { Taxi } from '../entities/Taxi';
 import { CoreLoop } from '../game/CoreLoop';
 import { PlayerState } from '../game/PlayerState';
+import { DriveFx } from '../game/DriveFx';
+import { WorldFx } from '../game/WorldFx';
 import { ActionButtons } from '../ui/ActionButtons';
 import { DebugHud } from '../ui/DebugHud';
 import { EnterRing } from '../ui/EnterRing';
@@ -45,6 +47,8 @@ export class Game {
   private readonly wheelL = new THREE.Vector3();
   private readonly wheelR = new THREE.Vector3();
   private dustAccumulator = 0;
+  private readonly world: WorldFx;
+  private readonly driveFx: DriveFx;
 
   constructor(private readonly container: HTMLElement) {
     this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
@@ -59,6 +63,8 @@ export class Game {
     this.lighting = new Lighting(this.scene);
     this.arena = buildArena();
     this.playerState = new PlayerState(this.player, this.taxi, this.arena.colliders);
+    this.world = new WorldFx(this.arena, this.taxi, this.player);
+    this.driveFx = new DriveFx(this.taxi, this.cameraRig, this.world.burst, container);
 
     this.input = new Input(container);
     this.joystick = new Joystick(container, this.input);
@@ -74,7 +80,7 @@ export class Game {
 
     this.scene.add(
       this.arena.group, this.taxi.rig.root, this.player.root,
-      this.skids.mesh, this.dust.mesh, this.enterRing.marker,
+      this.skids.mesh, this.dust.mesh, this.world.burst.mesh, this.driveFx.lines.mesh, this.enterRing.marker,
     );
 
     // Start on foot ~4.5 m below the driver door (screen-up = +Z, door on the cab's +X side),
@@ -143,6 +149,7 @@ export class Game {
             screenToWorld: this.cameraRig.screenToWorld,
           }, h)
         : PARKED;
+      this.taxi.wet = this.arena.inWater(this.taxi.position.x, this.taxi.position.z) ? 1 : 0;
       this.taxi.update(h, cmd, this.arena.colliders);
     }
 
@@ -151,7 +158,9 @@ export class Game {
     this.cameraRig.setOnFoot(!driving);
     this.updateEffects(dt);
     this.cameraRig.update(dt, focus.position, focus.velocity, driving ? this.taxi.speedRatio : 0);
-    this.lighting.follow(focus.position);
+    this.world.update(dt, this.cameraRig.camera, driving);
+    this.driveFx.update(dt, driving, this.viewW, this.viewH);
+    this.lighting.follow(this.cameraRig.focusPoint);
     this.joystick.update();
     this.enterRing.update(dt, this.cameraRig.camera, this.viewW, this.viewH);
     this.buttons.update();

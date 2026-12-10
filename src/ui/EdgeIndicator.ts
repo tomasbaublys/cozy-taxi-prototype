@@ -3,6 +3,9 @@ import * as THREE from 'three';
 const MARGIN_X = 0.86;
 const MARGIN_TOP = 0.74; // stays below the cash HUD
 const MARGIN_BOTTOM = 0.84;
+/** Bottom-right holds the EXIT / DRIFT buttons: pinned above them there (NDC). */
+const BUTTONS_X = 0.5;
+const BUTTONS_TOP = -0.4;
 
 /** Small pointer pinned to the screen edge in the direction of an off-screen target. */
 export class EdgeIndicator {
@@ -43,6 +46,7 @@ export class EdgeIndicator {
     const k = Math.max(kx, ky, 1e-4);
     x /= k;
     y /= k;
+    if (x > BUTTONS_X && y < BUTTONS_TOP) y = BUTTONS_TOP;
     const sx = (x * 0.5 + 0.5) * w;
     const sy = (-y * 0.5 + 0.5) * h;
     const angle = Math.atan2(-y, x); // screen-space, 0 = pointing right

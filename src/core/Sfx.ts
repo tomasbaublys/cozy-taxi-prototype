@@ -3,12 +3,17 @@
  * synthesized WebAudio blip stands in so timing can be judged by ear. Real
  * audio files can be swapped in later behind the same API.
  */
-export type SfxName = 'door' | 'pop' | 'pickup' | 'coin' | 'buy';
+export type SfxName = 'door' | 'pop' | 'pickup' | 'coin' | 'buy' | 'cluck' | 'rustle' | 'knock' | 'splash' | 'slosh' | 'bump' | 'boost';
 
-type Listener = (name: SfxName) => void;
+type Listener = (name: SfxName, volume: number) => void;
 
 class Sfx {
   private ctx: AudioContext | null = null;
+  private noiseBuf: AudioBuffer | null = null;
+  /** Per-call volume multiplier (play(name, volume)). */
+  private vol = 1;
+  private engine: { osc: OscillatorNode; sub: OscillatorNode; gain: GainNode } | null = null;
+  private squeal: GainNode | null = null;
   private readonly listeners: Listener[] = [];
   muted = false;
 
@@ -26,22 +31,106 @@ class Sfx {
     this.listeners.push(listener);
   }
 
-  play(name: SfxName): void {
-    for (const l of this.listeners) l(name);
+  play(name: SfxName, volume = 1): void {
+    for (const l of this.listeners) l(name, volume);
     if (this.muted || !this.ctx || this.ctx.state !== 'running') return;
+    this.vol = Math.min(1.5, volume);
     switch (name) {
       case 'door': this.tone(95, 45, 0.16, 0.35, 'triangle'); break;
       case 'pickup': this.tone(440, 660, 0.12, 0.12, 'sine'); break;
       case 'coin': this.tone(880, 1320, 0.14, 0.12, 'square'); break;
       case 'buy': this.tone(523, 1046, 0.3, 0.16, 'triangle'); break;
+      case 'cluck': // quick two-note "b-bawk"
+        this.tone(700, 1100, 0.05, 0.05, 'square');
+        this.tone(1250, 820, 0.09, 0.045, 'square', 0.07);
+        break;
+      case 'rustle': this.noise(0.22, 0.09, 2600, 2400, 0.8); break; // soft leafy shhk
+      case 'knock': this.tone(260, 150, 0.08, 0.1, 'triangle'); this.noise(0.06, 0.05, 1800, 1200, 1.2); break;
+      case 'splash': this.noise(0.45, 0.16, 1600, 350, 0.7); this.tone(320, 120, 0.18, 0.05, 'sine', 0.03); break;
+      case 'slosh': this.noise(0.2, 0.05, 900, 500, 0.9); break;
+      case 'bump': this.tone(140, 55, 0.18, 0.2, 'triangle'); this.noise(0.12, 0.12, 500, 200, 1); break;
+      case 'boost': this.noise(0.5, 0.12, 500, 3200, 1.5); this.tone(180, 520, 0.4, 0.05, 'sawtooth'); break;
       default: this.tone(520, 760, 0.07, 0.08, 'sine');
     }
   }
 
-  private tone(f0: number, f1: number, dur: number, vol: number, type: OscillatorType): void {
+  /**
+   * Continuous engine hum (two detuned saws through a low-pass) and tyre squeal (looped narrow
+   * band noise). Call every frame; levels glide so nothing clicks.
+   */
+  loops(engineLevel: number, enginePitch: number, squealLevel: number): void {
+    const ctx = this.ctx;
+    if (!ctx || ctx.state !== 'running') return;
+    if (!this.engine) {
+      const osc = ctx.createOscillator();
+      const sub = ctx.createOscillator();
+      osc.type = 'sawtooth';
+      sub.type = 'square';
+      const lp = ctx.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.frequency.value = 520;
+      const gain = ctx.createGain();
+      gain.gain.value = 0;
+      osc.connect(lp);
+      sub.connect(lp);
+      lp.connect(gain).connect(ctx.destination);
+      osc.start();
+      sub.start();
+      this.engine = { osc, sub, gain };
+      const src = ctx.createBufferSource();
+      src.buffer = this.noise(0, 0, 1, 1, 1) ?? null;
+      src.loop = true;
+      const bp = ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.value = 2900;
+      bp.Q.value = 9;
+      this.squeal = ctx.createGain();
+      this.squeal.gain.value = 0;
+      src.connect(bp).connect(this.squeal).connect(ctx.destination);
+      src.start();
+    }
+    const t = ctx.currentTime;
+    const on = this.muted ? 0 : 1;
+    this.engine.osc.frequency.setTargetAtTime(enginePitch, t, 0.06);
+    this.engine.sub.frequency.setTargetAtTime(enginePitch * 0.5 + 1.5, t, 0.06);
+    this.engine.gain.gain.setTargetAtTime(engineLevel * on, t, 0.08);
+    this.squeal?.gain.setTargetAtTime(squealLevel * on, t, 0.05);
+  }
+
+  /** Band-passed white noise sweeping f0 → f1 (rustles, splashes). */
+  private noise(dur: number, vol: number, f0: number, f1: number, q: number): AudioBuffer | undefined {
+    const ctx = this.ctx;
+    if (!ctx) return undefined;
+    if (!this.noiseBuf) {
+      this.noiseBuf = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
+      const d = this.noiseBuf.getChannelData(0);
+      for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    }
+    if (dur <= 0) return this.noiseBuf;
+    vol *= this.vol;
+    const t = ctx.currentTime;
+    const src = ctx.createBufferSource();
+    src.buffer = this.noiseBuf;
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.Q.value = q;
+    filter.frequency.setValueAtTime(f0, t);
+    filter.frequency.exponentialRampToValueAtTime(f1, t + dur);
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0.0001, t);
+    gain.gain.exponentialRampToValueAtTime(vol, t + 0.02);
+    gain.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    src.connect(filter).connect(gain).connect(ctx.destination);
+    src.start(t, Math.random() * 0.5);
+    src.stop(t + dur + 0.02);
+    return undefined;
+  }
+
+  private tone(f0: number, f1: number, dur: number, vol: number, type: OscillatorType, delay = 0): void {
     const ctx = this.ctx;
     if (!ctx) return;
-    const t = ctx.currentTime;
+    const t = ctx.currentTime + delay;
+    vol *= this.vol;
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
     osc.type = type;

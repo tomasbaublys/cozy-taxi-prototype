@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { smoothstep } from '../core/MathUtils';
 import { sfx } from '../core/Sfx';
 import type { Taxi } from '../entities/Taxi';
+import { cabOverlapsCircle } from './CabDoor';
 import type { PlayerState } from './PlayerState';
 import { ASSIST_FULL, ASSIST_START, AUTO_BRAKE_SPEED, ZONE_RADIUS } from './RideManager';
 
@@ -41,7 +42,7 @@ export class GarageZone {
   update(dt: number, guided: boolean, stickMag: number): void {
     const cab = this.taxi.position;
     const d = Math.hypot(cab.x - GARAGE_POS.x, cab.z - GARAGE_POS.z);
-    this.inZone = d <= GARAGE_RADIUS;
+    this.inZone = cabOverlapsCircle(this.taxi, GARAGE_POS.x, GARAGE_POS.z, GARAGE_RADIUS);
     const driving = this.player.acceptsDriveInput;
 
     if (guided && driving) this.taxi.assist = Math.max(this.taxi.assist, 1 - smoothstep(ASSIST_FULL, ASSIST_START, d));

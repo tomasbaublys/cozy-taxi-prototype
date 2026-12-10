@@ -3,46 +3,9 @@ import type { DriveCommand } from '../core/DriveController';
 import { type AABB, pushCircleOutOfAABB } from '../core/Collision';
 import { clamp, damp, lerp, moveToward, smoothstep } from '../core/MathUtils';
 import { buildTaxiMesh, type TaxiRig, WHEEL_RADIUS } from './TaxiMesh';
+import { TAXI_TUNING } from './TaxiTuning';
 
-/** All driving-feel knobs in one place (units: m, s, rad). */
-export const TAXI_TUNING = {
-  maxSpeed: 21,
-  maxReverse: 8,
-  accel: 30,
-  reverseAccel: 18,
-  brakeDecel: 48,
-  coastDecel: 5,
-  drag: 0.35,
-  handbrakeDecel: 9,
-  parkedDecel: 30,
-  // Target assist (near pickup / drop-off): turning circle well inside the 6 m zone.
-  assistSpeed: 35 / 3.6,
-  assistSteerHigh: 0.45,
-  assistBrake: 14,
-  wheelBase: 2.3,
-  maxSteerLow: 0.62,
-  maxSteerHigh: 0.26,
-  steerResponse: 12,
-  yawResponse: 11,
-  // Traction curve: full grip → drift grip as lateral slip builds.
-  grip: 12.5,
-  driftGrip: 6.5,
-  handbrakeGrip: 1.8,
-  driftSlipEnter: 5.2,
-  driftSlipExit: 2.2,
-  driftYawBoost: 0.25,
-  driftScrub: 2.5,
-  slideToForward: 0.35,
-  // Suspension feel.
-  pitchPerAccel: 0.0032,
-  rollPerAccel: 0.0065,
-  springK: 140,
-  springC: 13,
-  // Collision.
-  radius: 1.0,
-  circleOffset: 0.85,
-  restitution: 0.25,
-} as const;
+export { TAXI_TUNING };
 
 export class Taxi {
   readonly rig: TaxiRig = buildTaxiMesh();
@@ -69,6 +32,8 @@ export class Taxi {
   /** 0..1 target assist requested by gameplay; eased internally so it never jerks. */
   assist = 0;
   private assistSmoothed = 0;
+  /** 1 while in water (set by the game each step), eased into `wetness`. */
+  wet = 0; wetness = 0;
   /** Upgrade multipliers (see game/Upgrades.ts). */
   readonly perf = { accel: 1, topSpeed: 1, grip: 1, handbrakeGrip: 1, slideToForward: 1 };
 
@@ -78,6 +43,7 @@ export class Taxi {
   private rollVel = 0;
   private longAccel = 0;
   private wheelSpin = 0;
+  private boostT = 0; private boostK = 0;
 
   get speed(): number {
     return Math.hypot(this.velocity.x, this.velocity.z);
@@ -93,7 +59,21 @@ export class Taxi {
   }
 
   get isSkidding(): boolean {
-    return (this.driftAmount > 0.4 && this.speed > 4) || (this.throttle > 0.8 && this.longAccel > 18 && this.forwardSpeed < 7);
+    return (this.driftAmount > 0.4 && this.speed > 4) || (this.throttle > 0.8 && this.longAccel > 18 && this.forwardSpeed < 7)
+      || this.autoBraking;
+  }
+
+  /** Gameplay auto-brake is scrubbing speed (tyres squeal). */
+  get autoBraking(): boolean {
+    return this.brakeHold && !this.parked && this.speed > 2.5;
+  }
+
+  get boosting(): boolean { return this.boostT > 0; }
+
+  /** Drift-reward speed boost (strength ~0.6..1.2). */
+  boost(strength: number, duration: number): void {
+    this.boostK = strength;
+    this.boostT = duration;
   }
 
   update(dt: number, cmd: DriveCommand, colliders: readonly AABB[]): void {
@@ -104,7 +84,10 @@ export class Taxi {
     // 1) Steering: speed-sensitive max angle, kinematic yaw rate, drift adds extra rotation.
     this.assistSmoothed = damp(this.assistSmoothed, this.assist, 4, dt);
     const a = this.assistSmoothed;
-    const maxSpeed = T.maxSpeed * this.perf.topSpeed;
+    this.wetness = damp(this.wetness, this.wet, 5, dt);
+    this.boostT = Math.max(0, this.boostT - dt);
+    const boost = this.boostT > 0 ? this.boostK : 0;
+    const maxSpeed = T.maxSpeed * this.perf.topSpeed * lerp(1, T.waterSpeed, this.wetness) * (1 + T.boostTopSpeed * boost);
     const topSpeed = lerp(maxSpeed, T.assistSpeed, a);
     const speedRatio = clamp(Math.abs(this.forwardSpeed) / T.maxSpeed, 0, 1);
     const maxSteer = lerp(T.maxSteerLow, lerp(T.maxSteerHigh, T.assistSteerHigh, a), smoothstep(0, 1, speedRatio));
@@ -128,18 +111,27 @@ export class Taxi {
       if (vF > 0.3) vF = Math.max(vF + T.brakeDecel * t * dt, 0);
       else vF += T.reverseAccel * t * accelCurve(-vF / T.maxReverse) * dt;
     }
-    const resist = (Math.abs(t) < 0.05 ? T.coastDecel : 0) + Math.abs(vF) * T.drag + (cmd.handbrake ? T.handbrakeDecel : 0);
+    if (boost > 0 && t > 0 && vF > 0) vF += T.boostAccel * boost * dt;
+    const resist = (Math.abs(t) < 0.05 ? T.coastDecel : 0) + Math.abs(vF) * T.drag + (cmd.handbrake ? T.handbrakeDecel : 0)
+      + Math.abs(vF) * T.waterDrag * this.wetness;
     vF = moveToward(vF, 0, resist * dt);
     if (vF > topSpeed) vF = moveToward(vF, topSpeed, T.assistBrake * dt); // gentle ease-down, no slam
-    if (this.parked || this.brakeHold) {
+    if (this.parked) {
       vF = moveToward(vF, 0, T.parkedDecel * dt);
       vL = moveToward(vL, 0, T.parkedDecel * dt);
+    } else if (this.brakeHold) {
+      // Soft arrival: decel eases off as the cab slows (~0.8 s from 45 km/h), no slam.
+      const d = (T.holdBrakeBase + Math.abs(vF) * T.holdBrakePerSpeed) * dt;
+      vF = moveToward(vF, 0, d);
+      vL = moveToward(vL, 0, d * 1.5);
     }
 
     // 4) Lateral traction curve with hysteresis → controlled drift, never ice.
     const slip = Math.abs(vL);
     const keepDrifting = this.driftAmount > 0.3 && slip > T.driftSlipExit && Math.abs(cmd.steer) > 0.25;
-    const wantDrift = cmd.handbrake || slip > T.driftSlipEnter || keepDrifting ? 1 : 0;
+    // Sharp turns at speed get a light natural slide; the DRIFT button still gives the big one.
+    const natural = Math.abs(vF) > T.naturalDriftSpeed && Math.abs(cmd.steer) > T.naturalDriftSteer && !this.brakeHold;
+    const wantDrift = cmd.handbrake || slip > T.driftSlipEnter || keepDrifting ? 1 : natural ? T.naturalDriftAmount : 0;
     this.driftAmount = damp(this.driftAmount, wantDrift, wantDrift ? 7 : 3, dt);
     const P = this.perf;
     const slideGrip = cmd.handbrake ? T.handbrakeGrip * P.handbrakeGrip : T.driftGrip * P.grip;
@@ -189,15 +181,29 @@ export class Taxi {
             this.velocity.x -= k * push.nx;
             this.velocity.z -= k * push.nz;
             this.lastImpact = Math.max(this.lastImpact, -vn);
+            this.glance(push.nx, push.nz, -vn);
           }
         }
       }
     }
-    if (this.lastImpact > 2) {
-      // Jolt the suspension on impact.
-      this.pitchVel += clamp(this.lastImpact * 0.12, 0, 2) * Math.sign(this.forwardSpeed || 1);
-      this.yawRate *= 0.5;
-    }
+    // Jolt the suspension on impact (the glance already turned the nose).
+    if (this.lastImpact > 2) this.pitchVel += clamp(this.lastImpact * 0.12, 0, 2) * Math.sign(this.forwardSpeed || 1);
+  }
+
+  /** Glance off a wall: nose turns away from it and part of the lost speed carries along it. */
+  private glance(nx: number, nz: number, hit: number): void {
+    const T = TAXI_TUNING;
+    const away = this.right.x * nx + this.right.z * nz; // +yaw turns the nose toward `right`
+    const side = Math.abs(away) > 0.05 ? Math.sign(away) : this.steerAngle >= 0 ? 1 : -1;
+    this.yawRate += side * Math.min(hit * T.glanceYaw, 2.5);
+    // Slide direction: forward projected onto the wall.
+    const f = this.forward.x * nx + this.forward.z * nz;
+    let tx = this.forward.x - nx * f;
+    let tz = this.forward.z - nz * f;
+    const len = Math.hypot(tx, tz);
+    if (len < 0.05) { tx = -nz * side; tz = nx * side; } else { tx /= len; tz /= len; }
+    this.velocity.x += tx * hit * T.glanceKeep;
+    this.velocity.z += tz * hit * T.glanceKeep;
   }
 
   private updateVisuals(dt: number): void {
@@ -215,7 +221,7 @@ export class Taxi {
     root.position.copy(this.position);
     root.rotation.y = this.yaw;
     body.rotation.set(this.pitch, 0, this.roll);
-    body.position.y = 0.45 - (Math.abs(this.pitch) + Math.abs(this.roll)) * 0.25;
+    body.position.y = 0.45 - (Math.abs(this.pitch) + Math.abs(this.roll)) * 0.25 - this.wetness * T.waterSink;
 
     for (const p of frontPivots) p.rotation.y = this.steerAngle;
     this.wheelSpin += (this.forwardSpeed * dt) / WHEEL_RADIUS;

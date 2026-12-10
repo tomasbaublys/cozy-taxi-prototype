@@ -181,3 +181,5 @@ body { display: flex; align-items: center; justify-content: center; }
 .edge-ind[data-variant='garage'] .edge-arrow { border-left-color: #ffc531; }
 .edge-ind.edge-small .edge-icon { transform-origin: center; width: 30px; height: 30px; left: -15px; top: -15px; font-size: 15px; opacity: 0.85; animation: none; }
 .edge-ind.edge-small .edge-arrow { transform-origin: 9px 11px; scale: 0.7; }
+.drift-pop { color: #ff9a4a; -webkit-text-stroke-color: #6b2a12; font-size: 26px; animation-duration: 0.9s; }
+.drift-pop.big { font-size: 32px; color: #ffcf3a; }

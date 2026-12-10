@@ -43,8 +43,13 @@ export class RouteArrow {
     geo.center();
     this.mesh = new THREE.Mesh(
       geo,
-      new THREE.MeshStandardMaterial({ color: 0x4fd1b5, emissive: 0x2fb898, emissiveIntensity: 0.6, roughness: 0.5, flatShading: true }),
+      new THREE.MeshStandardMaterial({
+        color: 0x4fd1b5, emissive: 0x2fb898, emissiveIntensity: 0.6, roughness: 0.5, flatShading: true,
+        // Drawn over buildings and trees: never lose the arrow behind scenery.
+        depthTest: false, depthWrite: false, transparent: true,
+      }),
     );
+    this.mesh.renderOrder = 20;
     this.root.add(this.mesh);
     this.root.visible = false;
   }

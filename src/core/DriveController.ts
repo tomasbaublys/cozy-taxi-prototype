@@ -1,5 +1,5 @@
 import type { InputState } from './Input';
-import { clamp, smoothstep, wrapAngle } from './MathUtils';
+import { clamp, damp, smoothstep, wrapAngle } from './MathUtils';
 
 export interface DriveCommand {
   /** -1 (brake / reverse) .. 1 (gas). */
@@ -20,6 +20,13 @@ export interface DriveContext {
 
 /** Stick more than this far behind the nose (rad, ~146°) counts as "straight back". */
 const REVERSE_ANGLE = 2.55;
+/** …and must be held there this long before the cab commits to a U-turn / back-up. */
+const UTURN_HOLD = 0.3;
+/** Heading error (rad) that gives full lock; response is softened near centre (exponent). */
+const STEER_RANGE = 0.8;
+const STEER_CURVE = 1.35;
+/** How fast the steering command follows the stick (1/s): filters thumb jitter. */
+const STEER_FOLLOW = 9;
 /** Reverse only if the cab was nearly stopped when the stick swung back… */
 const NEAR_STOP = 0.8;
 /** …and only briefly; after that it U-turns forwards. */
@@ -32,12 +39,14 @@ const ESCAPE_TIME = 0.7;
 
 /**
  * Touch, mouse and keys: "point where you want to go" steering: the car steers toward the stick
- * direction and the stick magnitude is the throttle. Stick behind the car = forward U-turn
- * (braking first at speed). Reverse is reserved for a short back-up from standstill and the
+ * direction and the stick magnitude is the throttle. Stick held clearly behind the car for
+ * UTURN_HOLD = forward U-turn (braking first at speed); a brief flick back only eases off. Reverse is reserved for a short back-up from standstill and the
  * wall-escape three-point turn, so the cab never drives long distances backwards.
  */
 export class DriveController {
-  private prevBehind = false;
+  private prevCommitted = false;
+  private behindT = 0;
+  private steer = 0;
   private reverseAllowed = false;
   private reverseT = 0;
   private uTurnSign = 1;
@@ -52,7 +61,9 @@ export class DriveController {
     if (input.magnitude < 0.02) {
       cmd.throttle = 0;
       cmd.steer = 0;
-      this.prevBehind = false;
+      this.steer = 0;
+      this.behindT = 0;
+      this.prevCommitted = false;
       this.stuckT = this.escapeT = 0;
       return cmd;
     }
@@ -71,26 +82,35 @@ export class DriveController {
     }
 
     const behind = absDiff > REVERSE_ANGLE;
-    if (behind && !this.prevBehind) {
-      // Stick just swung behind the nose: decide once how to respond.
+    this.behindT = behind ? this.behindT + dt : 0;
+    const committed = behind && this.behindT >= UTURN_HOLD;
+    if (committed && !this.prevCommitted) {
+      // Stick held behind the nose: decide once how to respond.
       this.reverseAllowed = Math.abs(ctx.forwardSpeed) < NEAR_STOP;
       this.reverseT = 0;
       this.uTurnSign = diff >= 0 ? 1 : -1; // latched so it can't flip-flop across ±180°
     }
-    this.prevBehind = behind;
+    this.prevCommitted = committed;
 
-    if (behind && this.reverseAllowed && this.reverseT < MAX_REVERSE_TIME) {
+    if (behind && !committed) {
+      // Not sure yet (could be a thumb slip): coast straight, no flip.
+      cmd.throttle = 0;
+      this.steer = damp(this.steer, 0, 6, dt);
+      cmd.steer = this.steer;
+    } else if (committed && this.reverseAllowed && this.reverseT < MAX_REVERSE_TIME) {
       // Short back-up from standstill, rear swinging toward the stick direction.
       this.reverseT += dt;
       const rearDiff = wrapAngle(targetYaw - (ctx.yaw + Math.PI));
       cmd.throttle = -0.5 * input.magnitude; // gentle: a nudge back, not a getaway
-      cmd.steer = -clamp(rearDiff / 0.7, -1, 1);
-    } else if (behind) {
+      cmd.steer = this.steer = -clamp(rearDiff / 0.7, -1, 1);
+    } else if (committed) {
       // Forward U-turn: full lock, scrubbing speed first if moving fast.
-      cmd.steer = this.uTurnSign;
+      cmd.steer = this.steer = this.uTurnSign;
       cmd.throttle = input.magnitude * (ctx.forwardSpeed > UTURN_BRAKE_SPEED ? -0.6 : 0.65);
     } else {
-      cmd.steer = clamp(diff / 0.55, -1, 1);
+      const raw = clamp(diff / STEER_RANGE, -1, 1);
+      this.steer = damp(this.steer, Math.sign(raw) * Math.abs(raw) ** STEER_CURVE, STEER_FOLLOW, dt);
+      cmd.steer = this.steer;
       // Ease off the gas a bit for very tight turns so the car pivots nicely.
       cmd.throttle = input.magnitude * (1 - 0.35 * smoothstep(0.9, 2.2, absDiff));
 

@@ -5,7 +5,7 @@ import { sfx } from '../core/Sfx';
 import type { Beacon } from '../entities/Beacon';
 import type { Passenger } from '../entities/Passenger';
 import type { Taxi } from '../entities/Taxi';
-import { DRIVER_SIDE, doorPoint } from './CabDoor';
+import { DRIVER_SIDE, cabOverlapsCircle, doorPoint } from './CabDoor';
 import type { PlayerState } from './PlayerState';
 import { FIRST_SPOT, SPOTS, type Spot, fareFor, pickSpot } from './RideSpots';
 import { type Payout, RideTracker } from './Tips';
@@ -148,8 +148,8 @@ export class RideManager {
 
   /** Ring logic shared by pickup and drop-off. Returns true when the ring completes. */
   private updateZone(dt: number): boolean {
-    const d = Math.hypot(this.taxi.position.x - this.target.x, this.taxi.position.z - this.target.z);
-    this.inZone = d <= ZONE_RADIUS;
+    // Any part of the cab's body over the ring counts, not only its centre.
+    this.inZone = cabOverlapsCircle(this.taxi, this.target.x, this.target.z, ZONE_RADIUS);
     const driving = this.player.acceptsDriveInput; // on foot or exiting = ride paused
     if (!this.inZone || !driving) {
       this.progress = 0;

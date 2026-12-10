@@ -3,3 +3,5 @@ dist/
 .DS_Store
 *.local
 TaskAssignment_GamePrototyper_AI-2.pdf
+__pycache__/
+*.blend1

@@ -4,6 +4,11 @@ export interface AABB {
   maxX: number;
   minZ: number;
   maxZ: number;
+  /**
+   * Rounded inner corner (fillet): inside this box only the disc (x, z, r) is free space, so a
+   * circle slides round the corner instead of wedging into it.
+   */
+  corner?: { x: number; z: number; r: number };
 }
 
 export interface Push {
@@ -14,6 +19,7 @@ export interface Push {
 
 /** Returns the push needed to move a circle out of a box, or null when not overlapping. */
 export function pushCircleOutOfAABB(cx: number, cz: number, r: number, box: AABB): Push | null {
+  if (box.corner) return pushIntoCorner(cx, cz, r, box, box.corner);
   const px = Math.min(Math.max(cx, box.minX), box.maxX);
   const pz = Math.min(Math.max(cz, box.minZ), box.maxZ);
   const dx = cx - px;
@@ -35,6 +41,16 @@ export function pushCircleOutOfAABB(cx: number, cz: number, r: number, box: AABB
   if (m === right) return { nx: 1, nz: 0, depth: right + r };
   if (m === back) return { nx: 0, nz: -1, depth: back + r };
   return { nx: 0, nz: 1, depth: front + r };
+}
+
+function pushIntoCorner(cx: number, cz: number, r: number, box: AABB, c: { x: number; z: number; r: number }): Push | null {
+  if (cx < box.minX || cx > box.maxX || cz < box.minZ || cz > box.maxZ) return null;
+  const dx = cx - c.x;
+  const dz = cz - c.z;
+  const d = Math.hypot(dx, dz);
+  const limit = c.r - r;
+  if (d <= limit || d < 1e-6) return null;
+  return { nx: -dx / d, nz: -dz / d, depth: d - limit };
 }
 
 /**

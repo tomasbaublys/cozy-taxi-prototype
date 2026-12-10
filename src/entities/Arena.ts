@@ -1,72 +1,166 @@
 import * as THREE from 'three';
+import { assets } from '../core/Assets';
 import type { AABB } from '../core/Collision';
+import { Fader } from '../core/Fade';
+import { type Placed, buildInstances } from '../core/Instancing';
+import { Chickens, type Threat } from './Chickens';
+import { ringPlacements } from './Decor';
 import { buildGround } from './Ground';
+import { EXTRA_PLANTS, GARDENS, HALF, HEDGES, HEN_FLOCKS, ROADS, START_COTTAGE, flowerPatches, inWater, plantGroves, waterZones } from './Layout';
+import { checkLayout } from './LayoutCheck';
+import { BOUND_CORNER, BOUND_INNER, gardenPlacements, paintGround, perimeterWall } from './Nature';
+import { Pond } from './Pond';
+import { SoftScenery } from './SoftScenery';
+import { buildTown } from './Town';
 
-interface BlockDef {
-  x: number;
-  z: number;
-  w: number;
-  d: number;
-  h: number;
+/** What stands on a block. The block itself (footprint) is the collider. */
+export type BlockKind = 'house' | 'shop' | 'row' | 'garage' | 'curb';
+
+export interface BlockDef {
+  x: number; z: number; w: number; d: number; h: number;
   color: number;
+  kind: BlockKind;
 }
 
-const HALF = 55;
 const PALETTE = [0xe9a07a, 0x9cc9b4, 0xf2c57c, 0xb9a6d9, 0xe58b8b, 0x8fb8d8];
 
-/** Low blocks to weave around — a slalom, a chicane and some scatter. */
+/** Buildings to weave around — a slalom of cottages, a chicane and some scatter. */
 const BLOCKS: BlockDef[] = [
-  { x: 0, z: 16, w: 3, d: 3, h: 1.0, color: 0 },
-  { x: -6, z: 26, w: 3, d: 3, h: 1.0, color: 1 },
-  { x: 6, z: 36, w: 3, d: 3, h: 1.0, color: 2 },
-  { x: -6, z: 46, w: 3, d: 3, h: 1.0, color: 3 },
-  { x: -22, z: 4, w: 14, d: 2, h: 0.8, color: 4 },
-  { x: -18, z: -14, w: 2, d: 14, h: 0.8, color: 5 },
-  { x: 20, z: 8, w: 8, d: 8, h: 1.4, color: 1 },
-  { x: 26, z: -20, w: 4, d: 12, h: 1.1, color: 0 },
-  { x: 0, z: -26, w: 18, d: 2.5, h: 0.9, color: 2 },
-  { x: -30, z: 32, w: 6, d: 6, h: 1.2, color: 3 },
-  { x: 34, z: 34, w: 5, d: 5, h: 1.0, color: 4 },
-  { x: -36, z: -36, w: 7, d: 4, h: 1.0, color: 5 },
+  { x: 0, z: 16, w: 3, d: 3, h: 1.0, color: 0, kind: 'house' },
+  { x: -6, z: 26, w: 3, d: 3, h: 1.0, color: 1, kind: 'house' },
+  { x: 6, z: 36, w: 3, d: 3, h: 1.0, color: 2, kind: 'house' },
+  { x: -6, z: 46, w: 3, d: 3, h: 1.0, color: 3, kind: 'house' },
+  { x: -22, z: 4, w: 14, d: 2, h: 0.8, color: 4, kind: 'row' },
+  { x: -18, z: -14, w: 2, d: 14, h: 0.8, color: 5, kind: 'row' },
+  { x: 20, z: 8, w: 8, d: 8, h: 1.4, color: 1, kind: 'shop' },
+  { x: 26, z: -20, w: 4, d: 12, h: 1.1, color: 0, kind: 'garage' },
+  { x: 0, z: -26, w: 18, d: 2.5, h: 0.9, color: 2, kind: 'row' },
+  { x: -30, z: 32, w: 6, d: 6, h: 1.2, color: 3, kind: 'shop' },
+  { x: 34, z: 34, w: 5, d: 5, h: 1.0, color: 4, kind: 'shop' },
+  { x: -36, z: -36, w: 7, d: 4, h: 1.0, color: 5, kind: 'row' },
+  // Cottage in the opening frame (inside the start garden).
+  { x: START_COTTAGE.x, z: START_COTTAGE.z, w: 3, d: 3, h: 1.0, color: 0, kind: 'house' },
 ];
+
+/** Lot the garage workshop stands on (its SHOP sign is animated by Garage.ts). */
+export const GARAGE_LOT = BLOCKS.find((b) => b.kind === 'garage') ?? BLOCKS[0]!;
+
+const box = (b: { x: number; z: number; w: number; d: number }): AABB =>
+  ({ minX: b.x - b.w / 2, maxX: b.x + b.w / 2, minZ: b.z - b.d / 2, maxZ: b.z + b.d / 2 });
 
 export interface Arena {
   group: THREE.Group;
+  /** Solid only: buildings, the garage and the perimeter wall (with rounded corners). */
   colliders: AABB[];
+  /** Drive-through trees, bushes, flowers, fences, veg patches, reeds. */
+  soft: SoftScenery;
+  inWater: (x: number, z: number) => boolean;
+  /** Water, ducks, chickens and the occlusion fade. `targets` = points that must stay visible. */
+  update(dt: number, camera: THREE.Camera, targets: readonly THREE.Vector3[], threats: readonly Threat[]): void;
 }
 
 export function buildArena(): Arena {
   const group = new THREE.Group();
-  const colliders: AABB[] = [];
-
-  group.add(
-    buildGround(HALF, [
-      { x0: 12, z0: -HALF, x1: 12, z1: HALF, width: 7 },
-      { x0: -HALF, z0: -6, x1: HALF, z1: -6, width: 7 },
-    ]),
-  );
-
-  const addBlock = (b: BlockDef, colorHex: number): void => {
-    const mesh = new THREE.Mesh(
-      new THREE.BoxGeometry(b.w, b.h, b.d),
-      new THREE.MeshStandardMaterial({ color: colorHex, roughness: 0.8, flatShading: true }),
-    );
-    mesh.position.set(b.x, b.h / 2, b.z);
-    mesh.castShadow = true;
-    mesh.receiveShadow = true;
-    group.add(mesh);
-    colliders.push({ minX: b.x - b.w / 2, maxX: b.x + b.w / 2, minZ: b.z - b.d / 2, maxZ: b.z + b.d / 2 });
-  };
-
-  for (const b of BLOCKS) addBlock(b, PALETTE[b.color % PALETTE.length] ?? 0xcccccc);
-
-  // Low perimeter curbs keep the player inside the test area.
-  const wallColor = 0xa98f78;
   const t = 1.5;
-  addBlock({ x: 0, z: HALF, w: HALF * 2 + t * 2, d: t, h: 0.7, color: 0 }, wallColor);
-  addBlock({ x: 0, z: -HALF, w: HALF * 2 + t * 2, d: t, h: 0.7, color: 0 }, wallColor);
-  addBlock({ x: HALF, z: 0, w: t, d: HALF * 2, h: 0.7, color: 0 }, wallColor);
-  addBlock({ x: -HALF, z: 0, w: t, d: HALF * 2, h: 0.7, color: 0 }, wallColor);
+  const curbs: BlockDef[] = [
+    { x: 0, z: HALF, w: HALF * 2 + t * 2, d: t, h: 0.7, color: 0, kind: 'curb' },
+    { x: 0, z: -HALF, w: HALF * 2 + t * 2, d: t, h: 0.7, color: 0, kind: 'curb' },
+    { x: HALF, z: 0, w: t, d: HALF * 2, h: 0.7, color: 0, kind: 'curb' },
+    { x: -HALF, z: 0, w: t, d: HALF * 2, h: 0.7, color: 0, kind: 'curb' },
+  ];
 
-  return { group, colliders };
+  // --- Colliders: buildings + perimeter only (identical with or without art). ---
+  const blockBoxes = [...BLOCKS, ...curbs].map(box);
+  // Rounded inner corners so the cab slides round them instead of wedging in.
+  const c = BOUND_INNER - BOUND_CORNER;
+  const o = HALF + t;
+  const corners: AABB[] = ([[1, 1], [1, -1], [-1, 1], [-1, -1]] as const).map(([sx, sz]) => ({
+    minX: sx > 0 ? c : -o, maxX: sx > 0 ? o : -c, minZ: sz > 0 ? c : -o, maxZ: sz > 0 ? o : -c,
+    corner: { x: sx * c, z: sz * c, r: BOUND_CORNER },
+  }));
+  const colliders: AABB[] = [...blockBoxes, ...corners];
+  // Plants, gardens and water are drive-through, but still kept off roads / zones / spawn.
+  const water = waterZones();
+  const nature = [...GARDENS.map((g) => g.rect), ...HEDGES];
+  const extraBoxes = EXTRA_PLANTS.map((p) => ({ minX: p.x - p.half, maxX: p.x + p.half, minZ: p.z - p.half, maxZ: p.z + p.half }));
+  const plants = [...EXTRA_PLANTS, ...plantGroves([...blockBoxes, ...nature, ...water, ...extraBoxes])];
+  const plantBoxes = plants.map((p) => ({ minX: p.x - p.half, maxX: p.x + p.half, minZ: p.z - p.half, maxZ: p.z + p.half }));
+  if (import.meta.env.DEV) {
+    const problems = checkLayout([...nature, ...plantBoxes], blockBoxes, []);
+    if (problems.length) console.warn(`[layout] ${problems.length} problem(s):\n${problems.join('\n')}`);
+    else console.info(`[layout] OK: ${colliders.length} solid colliders, ${plants.length} soft trees/bushes`);
+  }
+
+  // --- Visuals ---
+  const houses = blockBoxes.slice(0, BLOCKS.length).filter((_, i) => BLOCKS[i]?.kind === 'house');
+  const flowers = flowerPatches([...blockBoxes, ...nature]);
+  const ring = ringPlacements(HALF);
+  const ringTrees = ring.filter((p) => p.name.startsWith('Tree'));
+  group.add(buildGround(HALF, ROADS, (p) => paintGround(p, flowers, [...plants, ...ringTrees])));
+
+  const fader = assets.palette ? new Fader(assets.palette) : null;
+  const decor: Placed[] = ring.filter((p) => !p.name.startsWith('Tree'));
+  const town = fader ? buildTown(BLOCKS, decor, fader) : null;
+  if (town) group.add(town);
+  const greybox = town ? [] : [...BLOCKS];
+  if (!assets.has('StoneWall')) greybox.push(...curbs);
+  for (const b of greybox) {
+    group.add(greyBlock(b, b.kind === 'curb' ? 0xa98f78 : (PALETTE[b.color % PALETTE.length] ?? 0xcccccc)));
+  }
+
+  const pond = new Pond(decor);
+  group.add(pond.root);
+  const soft = new SoftScenery();
+  group.add(buildInstances([...plants, ...ringTrees], { fader, castShadow: true, onInstance: soft.register }));
+  const low = [...gardenPlacements(houses), ...HEDGES.flatMap(hedgeRun), ...flowers, ...decor];
+  group.add(buildInstances(low, { castShadow: false, onInstance: soft.register }));
+  group.add(buildInstances(perimeterWall(), { castShadow: false }));
+
+  const hens = new Chickens([
+    ...HEN_FLOCKS,
+    ...GARDENS.map((g) => ({ x: 0, z: 0, r: 0, n: g.hens, rect: g.rect })),
+  ]);
+  group.add(hens.root);
+
+  return {
+    group,
+    colliders,
+    soft,
+    inWater,
+    update(dt, camera, targets, threats) {
+      soft.update(dt);
+      pond.update(dt, threats);
+      hens.update(dt, threats, colliders);
+      fader?.update(dt, camera, targets);
+    },
+  };
+}
+
+/** A hedge collider box drawn as 2 m hedge segments along its long side. */
+function hedgeRun(b: AABB): Placed[] {
+  const w = b.maxX - b.minX;
+  const d = b.maxZ - b.minZ;
+  const alongX = w >= d;
+  const len = alongX ? w : d;
+  const n = Math.max(1, Math.round(len / 2));
+  return Array.from({ length: n }, (_, i): Placed => {
+    const t = -len / 2 + (len / n) * (i + 0.5);
+    const cx = (b.minX + b.maxX) / 2;
+    const cz = (b.minZ + b.maxZ) / 2;
+    return {
+      name: 'Hedge', x: alongX ? cx + t : cx, z: alongX ? cz : cz + t,
+      rotY: alongX ? 0 : Math.PI / 2, s: 1, sx: len / n / 2, sz: (alongX ? d : w) / 0.8,
+    };
+  });
+}
+
+function greyBlock(b: BlockDef, color: number): THREE.Mesh {
+  const mesh = new THREE.Mesh(
+    new THREE.BoxGeometry(b.w, b.h, b.d),
+    new THREE.MeshStandardMaterial({ color, roughness: 0.8, flatShading: true }),
+  );
+  mesh.position.set(b.x, b.h / 2, b.z);
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  return mesh;
 }

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { assets, setShadows } from '../core/Assets';
 
 /** Scene-graph handles the physics code animates. */
 export interface TaxiRig {
@@ -11,7 +12,7 @@ export interface TaxiRig {
   /** All wheel meshes (rotate X to spin, scale X = tire width). */
   wheels: THREE.Mesh[];
   /** Upgrade cosmetics. */
-  spoiler: THREE.Group;
+  spoiler: THREE.Object3D;
   scoop: THREE.Mesh;
   sign: THREE.Mesh;
   signMaterial: THREE.MeshStandardMaterial;
@@ -32,8 +33,65 @@ function box(w: number, h: number, d: number, material: THREE.Material, x: numbe
   return m;
 }
 
-/** Greybox taxi: forward is local +Z, left is local +X. */
+const WHEELS = ['FL', 'FR', 'RL', 'RR'] as const;
+const BODY_PARTS = ['Taxi_Body', 'Taxi_Lights', 'Taxi_Sign', 'Taxi_Spoiler', 'Taxi_Scoop'] as const;
+
+/** Taxi rig: the Blender model when loaded, otherwise the greybox. Forward is local +Z, left is +X. */
 export function buildTaxiMesh(): TaxiRig {
+  return buildModelTaxi() ?? buildGreyboxTaxi();
+}
+
+/**
+ * Same rig contract as the greybox: GLB nodes are authored at their in-game positions
+ * (ground at y=0), so body parts just shift down by the body pivot and each wheel gets a pivot.
+ */
+function buildModelTaxi(): TaxiRig | null {
+  const glow = assets.glow;
+  if (!glow || !assets.has(...BODY_PARTS, ...WHEELS.map((w) => `Taxi_Wheel_${w}`))) return null;
+  const take = (name: string): THREE.Mesh => assets.clone(name) as THREE.Mesh;
+
+  const root = new THREE.Group();
+  root.name = 'Taxi';
+  const body = new THREE.Group();
+  body.position.y = BODY_PIVOT_Y;
+  root.add(body);
+  const [hull, lights, sign, spoiler, scoop] = BODY_PARTS.map(take) as [
+    THREE.Mesh, THREE.Mesh, THREE.Mesh, THREE.Mesh, THREE.Mesh,
+  ];
+  for (const p of [hull, lights, sign, spoiler, scoop]) {
+    p.position.y -= BODY_PIVOT_Y;
+    body.add(p);
+  }
+  setShadows(hull, true, true);
+  spoiler.castShadow = true;
+  lights.material = glow;
+  const signMaterial = glow.clone();
+  signMaterial.emissive.setHex(0xffd27a);
+  signMaterial.emissiveIntensity = 0.6;
+  sign.material = signMaterial;
+  spoiler.visible = false;
+  scoop.visible = false;
+
+  const hubMaterial = mat(0xf3e6cc);
+  const wheels: THREE.Mesh[] = [];
+  const frontPivots: THREE.Group[] = [];
+  for (const id of WHEELS) {
+    const wheel = take(`Taxi_Wheel_${id}`);
+    const pivot = new THREE.Group();
+    pivot.position.copy(wheel.position);
+    wheel.position.set(0, 0, 0);
+    wheel.castShadow = true;
+    const hub = wheel.getObjectByName(`Taxi_Hub_${id}`);
+    if (hub instanceof THREE.Mesh) hub.material = hubMaterial;
+    pivot.add(wheel);
+    root.add(pivot);
+    wheels.push(wheel);
+    if (id === 'FL' || id === 'FR') frontPivots.push(pivot);
+  }
+  return { root, body, frontPivots, wheels, spoiler, scoop, sign, signMaterial, hubMaterial };
+}
+
+function buildGreyboxTaxi(): TaxiRig {
   const root = new THREE.Group();
   root.name = 'Taxi';
 

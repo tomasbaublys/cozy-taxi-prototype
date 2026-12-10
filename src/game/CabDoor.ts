@@ -18,6 +18,17 @@ export function doorPoint(taxi: Taxi, side: number, outward: number, out: THREE.
     .addScaledVector(taxi.forward, DOOR_Z);
 }
 
+/** Does the cab's body rectangle overlap a ground circle (zone ring)? */
+export function cabOverlapsCircle(taxi: Taxi, cx: number, cz: number, r: number): boolean {
+  const dx = cx - taxi.position.x;
+  const dz = cz - taxi.position.z;
+  const side = dx * taxi.right.x + dz * taxi.right.z;
+  const along = dx * taxi.forward.x + dz * taxi.forward.z;
+  const ex = side - Math.max(-HALF_SIDE, Math.min(HALF_SIDE, side));
+  const ez = along - Math.max(-HALF_LENGTH, Math.min(HALF_LENGTH, along));
+  return ex * ex + ez * ez <= r * r;
+}
+
 export function taxiBlocker(taxi: Taxi): OrientedBlocker {
   return { x: taxi.position.x, z: taxi.position.z, yaw: taxi.yaw, halfSide: HALF_SIDE, halfLength: HALF_LENGTH };
 }

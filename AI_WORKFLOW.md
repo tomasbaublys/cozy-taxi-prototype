@@ -8,7 +8,7 @@ How this prototype is being built with AI tools, and the decisions made along th
 |---|---|
 | **Claude Code** (VS Code extension) | Writes all game code, runs type checks and builds, runs headless physics and state-machine simulations, and makes the Git commits. |
 | **Claude chat** | Browser playtesting support and design review: turning what felt wrong in a playtest into precise, testable change requests. |
-| **Blender MCP** (planned, M4) | Generating lightweight low-poly `.glb` models. |
+| **Blender MCP** | Drives a live Blender 5.3 from Claude Code: runs the Python generators in `art/scripts/`, renders preview angles (`look`) for visual review, and exports the `.glb` files. |
 
 `CLAUDE.md` holds the standing rules Claude Code follows every session: the stack, file-size limits, the evaluation priorities and the milestone protocol.
 
@@ -97,3 +97,155 @@ Rides completed, but the cab tended to circle the target instead of driving in. 
 - **Accidental pickup fixed:** driving toward the garage through a waiting passenger's zone picked them up. Now only the current target's zone gets the generous auto-brake (below 45 km/h) and the target assist. Any other zone reacts only below 15 km/h. Headless check: driving through that zone at 35 km/h doesn't pick up, arriving at 12 km/h does, and the current target still picks up at 35 km/h.
 - **Waiting passenger's ring is always visible,** dimmed to about 45% when it isn't the current target.
 - **Garage pad was hard to hit** (the cab clipped the edge and drove past, 3 tries). It now shares the passenger targets' 6 m zone, assist and auto-brake through shared constants, so all targets behave the same. The SHOP sign is 1.5× bigger and sits on a taller post (6.8 m), so it's visible from the road.
+
+### M4: Low-poly art via Blender MCP
+- **Code-first models, not sculpting:** every model is a Python script in `art/scripts/`, run in Blender through Blender MCP's `execute_blender_code`. `lowpoly.py` holds the shared helpers: bevelled boxes, cylinders, icospheres, gable roofs and text-to-mesh. Geometry is written directly in three.js coordinates (Y up, +Z forward, fronts facing the camera at −Z) and converted to Blender's Z-up on creation, so the exported GLB lands in the game at exactly the authored positions. `build_all.py` rebuilds all four GLBs and saves `art/cozy_taxi.blend`, so any change can be reproduced.
+- **Review loop:** after each build, Claude used Blender MCP's `look` to render preview angles (three-quarter, top, and the game camera's direction) and fixed problems before exporting. Two bugs were caught this way:
+  - The hood and roof rendered dark. BMesh reuses freed face slots after a bevel, so tagging "new faces by index" coloured the wrong faces. The fix tags the faces linked to each primitive's own vertices.
+  - Bevel-generated faces fell back to palette cell 0 (yellow coat shoulders). The fix tags the bevel output explicitly.
+- **One palette:** a 64×64 PNG with 40 warm colour cells (8×8 grid). Every face's UVs point at the centre of its cell, and every mesh uses one material. In game, `Assets.ts` swaps all GLB materials for a single shared flat-shaded `MeshStandardMaterial` with nearest-filtered sampling, so the whole town uses one shader and one texture. Emissive parts (headlights, roof sign) reuse the same texture as their emissive map.
+- **Rig contracts instead of re-authoring the code:** models export named, pre-pivoted nodes that map onto the existing animation code.
+  - Taxi: `Taxi_Body`, `_Lights`, `_Sign`, `_Spoiler` (origin at the mount point), `_Scoop`, and `_Wheel_FL/FR/RL/RR` (origin at the wheel centre, axle along X) with child `_Hub_*`.
+  - Player: `Player_Body` and `_FootL/_FootR`.
+  - Passengers: `Passenger{0,1,2}_Body` and `_Arm` (origin at the shoulder).
+  - The taxi model has the same footprint as the greybox (1.84 × 3.7 m, wheels at ±0.92 / 1.2 / −1.15), so the suspension, steering, wheel spin and every upgrade visual (spoiler scale, scoop, tyre width, gold hubs, sign glow) work unchanged.
+- **Buildings fit the colliders:** each model stands on a stone lot slab that is exactly its block footprint, so what you hit is what you see. The block list and collider order are unchanged.
+  - 3×3 blocks: two cottage variants.
+  - 5/6/8 m blocks: a corner shop scaled to the lot, with a bench and planters on its front apron, inside the footprint.
+  - Long thin blocks: terraces of 2 m row-house modules (3 colour variants, GPU-instanced), stretched slightly so they fill the length exactly.
+  - The 4×12 block south of the shop pad: the garage workshop, with its roll-up door facing the pad and a 3D "SHOP" roof billboard tilted toward the camera. The billboard pulses when an upgrade is affordable, replacing the sprite on a post.
+- **Props only where nothing drives:** trees, lamps, benches, planters and hydrants have no colliders, so they sit only inside building lots or outside the perimeter curb (a deterministic park border). One `InstancedMesh` per prop type keeps draw calls low, and props don't cast shadows; only the taxi, characters and buildings do.
+- **Budget (measured in headless Chrome):** about 45k triangles in the whole scene and about 51k rendered per frame including the shadow pass, with 53 draw calls, at 60 fps. The outer tree row was halved to make room for this. Models total 0.56 MB.
+- **Fallbacks:** `main.ts` waits for `assets.preload()`, which uses `Promise.allSettled` with an 8 s timeout per file. Every consumer asks for its named nodes and falls back to its old greybox mesh if any are missing.
+- **Reverted ideas:**
+  - Putting the garage on the 8×8 block north of the pad: with the fixed camera, a car parked on the pad sees that building only at the very top edge of the screen, so the garage moved to the block south of the pad.
+  - A lamp post on the shop apron: it poked through the awning from the camera angle, so it was removed.
+- **Verification:** `tsc --noEmit` and `vite build` both pass. Headless Chrome screenshots checked:
+  - spawn framing, entering the cab and the first pickup, with the cab stopping flush against the lot slab;
+  - town overviews, plus a measured triangle count;
+  - the taxi with all upgrades maxed (via a seeded save);
+  - two failure cases, with every GLB blocked and with only `buildings.glb` blocked. Both ran with no errors: the first fell back to full greybox, the second to greybox blocks with model characters and taxi.
+
+### M4.1 — Cosy art pass (after playtest feedback)
+- **Brief:** grass instead of paving (roads are the only hard surface), lots of trees and gardens, a pond and stream with a bridge, wandering chickens, occlusion fade, the route arrow drawn on top, a bigger SHOP sign, and zone entry when the cab's body overlaps the ring.
+- **Blender MCP:** `build_nature.py` adds Tree_Oval, Bush, Hedge, Fence, VegPatch, FlowerBed, Flowers_A/B, Reeds, Rock, Bridge and Duck, plus a 3-part chicken rig (body, and wings pivoted at the shoulders). That is about 2.4k tris. 12 colours were added to the shared palette.
+  - **Bug:** the new palette cells exported black. Blender kept the stale packed image bytes even after the image was repainted in place. The fix creates a fresh image and `user_remap`s the old one to it; I checked the result in every GLB.
+- **Layout as data:** `Layout.ts` holds the roads, zones, spawn rect, gardens, hen flocks, pond and stream, hedges and paths. Colliders come only from this data, so gameplay is identical with or without the art.
+  - A dev-only validator (`LayoutCheck.ts`) rejects anything that overlaps a road (with a margin), a pickup or garage zone, or the spawn rect, and any gap narrower than 2.6 m where the cab could get stuck.
+  - It caught: hedges too close to roads, pond/railing pockets near the bridge, and an extra bush crowding a road. All were moved or removed.
+  - Trees are placed on a seeded jittered grid with a noise mask, which gives 118 trees and bushes.
+- **Water:** the ponds and stream are AABB colliders. The bridge has none, apart from its railings. The water uses an `onBeforeCompile` shimmer; reeds, rocks and 3 bobbing ducks sit around it.
+- **Chickens:** 3 instanced parts with tints, cycling through idle, peck and walk states. Within a radius of the cab (which grows with speed) or the player, they flee with flapping wings and a cluck (with a cooldown).
+- **Instancing:** repeated models are drawn as `InstancedMesh`es chunked into 30 m cells, so frustum and shadow culling still work.
+- **Fade:** buildings, trees and roofs between the camera and the cab or player dither out to 28% using a Bayer 4×4 discard driven by a per-instance `aFade` attribute. The material stays opaque, so there are no transparency-sorting issues. Occluders are found with ray-vs-Box3 tests from the camera to three target points.
+- **Kept rules:** the route arrow has `depthTest:false` and renderOrder 20. The SHOP billboard is 1.5× bigger and pulses harder when guided. `cabOverlapsCircle` (the cab's OBB against the ring) decides pickup, drop-off and garage entry; the auto-assist still steers to the zone centre.
+- **Start frame:** the portrait on-foot view is narrow (about 8 m wide), so the start garden (veg patches, flower bed, tree, 4 hens) was packed into x 3.2–5.7 right beside the cab, with two more flocks just in front.
+- **Reverted ideas:** a garden spread across the whole cottage lot (mostly off-screen at spawn), and a bush in the start garden (too close to the road).
+- **Verification:** `tsc --noEmit` and `vite build` pass; the layout validator reports OK with 154 colliders. In headless Chrome:
+  - 60 fps, with about 38k tris rendered per frame at spawn and 70 draw calls (the whole scene is about 99k tris, mostly chunk-culled);
+  - hens scatter when the cab drives through them;
+  - the first pickup still works;
+  - the tree canopy dithers out when it covers the cab;
+  - with all GLBs blocked, or only `nature.glb` blocked, there are no page errors and the colliders are identical (greybox trees).
+
+### M4.2: Drive-through nature and the retro cab (second playtest)
+- **Brief:** there were too many obstacles. The cab should drive *through* plants and water. Only buildings, the garage and the boundary stay solid. The cab gets a cosier retro look. The palette moves to more saturated greens with warmer light. The chickens should be calmer.
+- **Colliders:**
+  - Before: 154 (buildings, gardens, hedges, water, every tree). Now: 17 (13 blocks plus 4 perimeter curbs).
+  - Plants, gardens and ponds still use the layout data for *placement*, so they stay off roads, zones, spawn and the garage approach. The validator still runs on them.
+- **Soft scenery (`SoftScenery.ts`):**
+  - **Registration:** `buildInstances` gained an `onInstance` hook. Every soft instance is registered in a 4 m spatial grid, as a point, or as a segment for fences and hedges.
+  - **Contact:** the cab's two collision circles and the player push through the items. A fresh contact kicks the item's tilt, which then runs on a damped spring about its ground pivot and leans along the push direction. Fences and hedges tip across their own length.
+  - **Per-kind tuning:** each kind has its own spring settings: trees sway, flowers flop, and fences nearly fall flat and slowly pop back.
+  - **Cost:** only the touched items rewrite their instance matrix.
+  - **Speed and tips:** nothing feeds back into the physics, so the cab loses no speed. `lastImpact` stays 0, so the "Smooth!" tip is unaffected.
+- **FX (`Burst.ts` + `WorldFx.ts`):**
+  - **Particles:** one pooled instanced mesh of 280 particles, with per-instance colour, gravity, spin (fluttering leaves and petals) and grow (foam).
+  - **Bursts per kind:** leaves for trees and bushes, petals for flowers, splinters for fences, soil and veg bits.
+  - **Sounds:** a procedural noise "rustle" or a wooden "knock", throttled.
+  - **Game.ts:** the view-target and threat logic moved into `WorldFx` (Game.ts is now 187 lines).
+- **Water:**
+  - `inWater()` (two ellipses plus the stream; the bridge deck is dry) sets `taxi.wet` every physics step. `wetness` eases toward it and blends top speed to 50% with extra drag; the body sinks 12 cm.
+  - Entering the water gives a splash (drops, foam ring, splash sound). Driving through it leaves a wake of growing flat foam from the rear wheels, plus bow spray and sloshing.
+  - Ducks get a flee offset that pushes them away from the cab or player, clamped to the pond, then drift back.
+- **Cab (Blender MCP):**
+  - `build_taxi.py` was rewritten as an original rounded retro cab: tall upright cabin with a belt line, domed bonnet, four rounded mudguards, round headlamps in chrome bezels, chrome slatted grille and bumpers, running boards, and a roof TAXI lamp. No brands or logos.
+  - Footprint, wheel centres, node names and pivots are the same, so suspension, steering, spoiler, scoop, tyre-width, hub and sign-glow upgrades all work unchanged.
+  - About 2.9k tris. I reviewed it with `look` from 4 angles and iterated twice: v1 read as a jeep, so I added rounder bevels, bigger mudguards, a butter roof, and widened the side glass that had been buried in the rounded cabin.
+  - The palette gained butter, trim and chrome, and the greens are more saturated. **All** GLBs were rebuilt, because the shared palette comes from whichever GLB loads first.
+- **Look:**
+  - Grass canvas and decal greens are more saturated.
+  - The sun is warmer (0xffc583) and lower, for longer late-afternoon shadows, with a peach sky and fog.
+  - Chickens scatter within about 4 m (was 7), with one cluck per 1.6–2.8 s.
+- **Reverted / not done:**
+  - Bridge railings are no longer colliders (only buildings, the garage and the boundary are solid), so the cab can drive off the bridge sideways into the stream.
+  - There are no crates in the world, so none were made soft.
+- **Verification:**
+  - `tsc --noEmit` and `vite build` pass. The dev-only `window.__game` handle is stripped from the build.
+  - Scripted Chrome runs, which teleport the cab through `__game`:
+    - The cab drove through a tree: it swayed, burst leaves and faded, with `lastImpact` 0.
+    - It drove through a garden fence and veg patch: the fence tipped.
+    - It drove into the pond at about 51 km/h: wetness reached 0.95 and speed dropped to about 39 km/h (top speed is about 75 km/h), with a visible splash, foam wake and ducks moving off.
+  - The first pickup still works.
+  - 60 fps, about 44.5k tris per frame at spawn, 74 draw calls.
+  - The fallback with all GLBs blocked, or only `nature.glb` blocked, ran with no page errors.
+
+### M4.3: Zoom, steering, boundary and two-tone cab (third playtest)
+- **Camera:**
+  - The driving offset went from (0, 23, −14) to (0, 38, −23), about 1.65× further back. The cab is now about 12% of portrait width facing up and about 20% sideways.
+  - Look-ahead is 0.5 s of velocity, clamped to ±4.5 m sideways and −8/+9 m along the screen's long axis, damped at 2.2/s.
+  - The yaw stays fixed. The on-foot framing is unchanged, so the spawn frame is identical.
+  - Follow-ups:
+    - Fog moved to 75–150 m, because the camera is now about 44 m away.
+    - The shadow frustum grew from ±22 to ±28 and is now centred on the camera focus, not the cab.
+    - Zone rings are 0.55 m thick with a stronger fill, so they read at the new zoom.
+    - The edge indicator is kept above the EXIT/DRIFT buttons in the bottom-right.
+- **Steering (DriveController):**
+  - Full lock now needs 0.8 rad of heading error (was 0.55), with a response curve exponent of 1.35, so small thumb moves steer gently. The steering command is low-passed at 9/s.
+  - The stick must stay more than about 146° behind the nose for 0.3 s before the cab commits to a U-turn or a back-up. Until then it coasts straight, so a thumb slip never flips it.
+  - The wall-escape three-point turn is untouched.
+- **Bridge:**
+  - Blender MCP shrank the deck to 4.2 × 7 m (stream crossing × road width).
+  - The railings are now a separate `Bridge_Rail` model, placed twice through the decor list, so they are instanced and soft, like fences.
+- **Fences and rails:** a fresh hit above 2.5 m/s holds the segment at its max tilt (about 83°) for 3 s, then the spring brings it back. Soft specs gained `len` (segment length) and `hold`.
+- **Boundary:**
+  - The perimeter hedge (which looked like the drive-through hedges) was replaced by a low stone wall (`StoneWall`, Blender MCP). It has grey and mauve coping stones, because the top is what the camera sees; a first version with a sandy cap read like a path. It runs in straight runs plus 7-segment arcs.
+  - Corners are rounded with a 9 m radius. A new collider kind (an AABB with `corner: {x, z, r}`) keeps a circle inside the quarter-disc, so the cab, player and hens slide round the corner instead of wedging in. `pushCircleOutOfAABB` handles it, so no caller changed.
+- **Cab (Blender MCP):**
+  - Two-tone: maroon roof, wings and lower skirt over a butter body.
+  - The headlamps are glowing round pods sitting on the front wings, with the lens bulging up and forward so they read from above.
+  - The roof lamp is bigger, with "TAXI" letters (Blender font → mesh) lying on its top face, oriented to read from the fixed camera. I checked it with `look` from the game camera's direction.
+  - About 3.3k tris.
+- **Budget:** 49k tris on foot at spawn and 52–61k while driving (6 sampled views), 91–112 draw calls, 60 fps. The wall casts no shadows; turning them off brought the first measurement down from about 67k.
+- **Verification:**
+  - `tsc --noEmit` and `vite build` pass.
+  - Scripted Chrome runs:
+    - A 0.15 s flick back left the heading unchanged; holding back starts the U-turn.
+    - Diagonal and wall-hugging drives into a corner slide round the arc (20–37 km/h, no stop).
+    - A fence hit holds at 83° for about 3 s, then returns to 0°.
+    - The bridge crossing, pickup ring and edge indicator were checked in screenshots.
+  - The fallback with all GLBs or `nature.glb` blocked ran with no errors.
+
+### M4.4: Driving-feel pass (Feel = 35%)
+- **Natural drift:** above 45 km/h, a steer command over 0.75 targets `driftAmount` 0.6 without the button. That lowers grip, so a hard turn at 68 km/h builds slip and slides (peaked at 0.98 in the test). Small corrections stay planted. The DRIFT button is unchanged and gives the full handbrake drift.
+- **Drift reward (`DriveFx`):**
+  - A drift streak ends when the drift has been off for more than 0.18 s. If the streak lasted 1 s or more, the cab gets a boost: strength 0.6–1.2 and 0.6–0.9 s, scaled by streak length up to 3.5 s. Boost means +18 m/s² forward and +20% top-speed headroom.
+  - It comes with exhaust sparks (from the shared `Burst` pool), a "Drift!" or "Big drift!" pop, a whoosh, a camera punch and a haptic pulse.
+  - Measured: a 2.5 s drift took the cab from 64 → 90 km/h, easing back to 72 km/h.
+- **Speed sensation:**
+  - `SpeedLines`: 40 instanced streaks fixed in the world, spawned ahead and beside the cab and aligned to its velocity. They fade in from 50 km/h and show on every boost.
+  - Camera pull-back at speed went from 16% to 20%, plus the punch.
+  - `Sfx.loops()`: a continuous engine (sawtooth plus a square sub an octave down, through a 520 Hz low-pass) at about 48 Hz idle to 140 Hz at top speed, with a throttle and boost lift. A looped band-passed noise squeal follows `isSkidding` (drift or auto-brake). Both glide with `setTargetAtTime`, so nothing clicks.
+- **Wall hits:**
+  - Restitution went from 0.25 to 0.35. A new `glance()` turns the nose away from the wall (yaw kick ∝ impact) and redirects 30% of the lost normal speed along the wall.
+  - The old "halve yawRate on impact" line was removed, because it cancelled the glance.
+  - `DriveFx` adds screen shake (an offset on top of the damped camera), a thud scaled by impact, and a vibration of 15–50 ms.
+  - Measured: a 30° hit at 66 km/h slid on at 52 km/h; a head-on hit at 64 km/h drops to about 10 km/h and turns away.
+- **Auto-brake:** the pickup/drop-off/garage hold is now a soft brake (4 + 0.6·v m/s², plus coast drag) instead of the 30 m/s² park brake. It takes 0.86 s from 42 km/h (was 0.57 s), and the cab still stops well short of the passenger. It counts as skidding, so you get the squeal, skid marks and dust.
+- **Haptics:** `Haptics.ts` wraps `navigator.vibrate` (feature-checked, at most one pulse per 60 ms). `DriveFx` maps sound events to pulses: pickup, coins, buy, door and boost. Bumps are scaled by impact.
+- **Refactor:** `TAXI_TUNING` moved to `TaxiTuning.ts` (re-exported from `Taxi.ts`) to keep `Taxi.ts` under 250 lines.
+- **Verification:**
+  - `tsc --noEmit` and `vite build` pass.
+  - The scripted Chrome runs above.
+  - 60 fps; 49–61k tris per frame with the new effects.
+  - The fallback with GLBs blocked ran with no page errors.
