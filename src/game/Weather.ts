@@ -3,6 +3,7 @@ import { damp } from '../core/MathUtils';
 import { sfx } from '../core/Sfx';
 import { WIND } from '../core/Wind';
 import type { Burst } from '../entities/Burst';
+import { DecalLayer, asDecal, decalOrder } from '../core/Decal';
 
 const LEAVES = 36;
 const DROPS = 320;
@@ -69,14 +70,13 @@ export class Weather {
     this.dropMat = new THREE.MeshBasicMaterial({ color: 0xf2f7fb, transparent: true, opacity: 0, depthWrite: false, fog: true });
     this.dropMesh = new THREE.InstancedMesh(new THREE.BoxGeometry(0.05, 0.95, 0.05), this.dropMat, DROPS);
     for (let i = 0; i < DROPS; i++) this.drops[i * 3 + 1] = Math.random() * BOX.top;
-    this.rippleMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.55, depthWrite: false });
+    this.rippleMat = asDecal(new THREE.MeshBasicMaterial({ color: 0xffffff, opacity: 0.55 }), DecalLayer.Ripple);
     this.rippleMesh = new THREE.InstancedMesh(new THREE.RingGeometry(0.75, 1, 18).rotateX(-Math.PI / 2), this.rippleMat, RIPPLES);
-    this.puddleMat = new THREE.MeshStandardMaterial({
-      color: 0x8fa9bd, roughness: 0.12, metalness: 0.15, transparent: true, opacity: 0, depthWrite: false,
-      polygonOffset: true, polygonOffsetFactor: -2,
-    });
+    this.puddleMat = asDecal(new THREE.MeshStandardMaterial({ color: 0x8fa9bd, roughness: 0.12, metalness: 0.15, opacity: 0 }), DecalLayer.Puddle);
     const puddles = new THREE.InstancedMesh(new THREE.CircleGeometry(1, 18).rotateX(-Math.PI / 2), this.puddleMat, PUDDLES.length);
     PUDDLES.forEach(([x, z, r], i) => puddles.setMatrixAt(i, this.m.makeScale(r * 1.3, 1, r).setPosition(x, 0.035, z)));
+    puddles.renderOrder = decalOrder(DecalLayer.Puddle);
+    this.rippleMesh.renderOrder = decalOrder(DecalLayer.Ripple);
     for (const mesh of [this.leafMesh, this.dropMesh, this.rippleMesh, puddles]) {
       mesh.frustumCulled = false;
       mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);

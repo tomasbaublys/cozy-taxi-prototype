@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { DecalLayer, asDecal, decalOrder } from '../core/Decal';
 
 const MAX_SEGMENTS = 700;
 const MIN_SEGMENT = 0.25;
@@ -17,18 +18,11 @@ export class SkidMarks {
   constructor() {
     const geo = new THREE.PlaneGeometry(1, 1);
     geo.rotateX(-Math.PI / 2);
-    const mat = new THREE.MeshBasicMaterial({
-      color: 0x5a4636,
-      transparent: true,
-      opacity: 0.32,
-      depthWrite: false,
-      polygonOffset: true,
-      polygonOffsetFactor: -2,
-    });
+    const mat = asDecal(new THREE.MeshBasicMaterial({ color: 0x5a4636, opacity: 0.32 }), DecalLayer.Skid);
     this.mesh = new THREE.InstancedMesh(geo, mat, MAX_SEGMENTS);
     this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     this.mesh.frustumCulled = false;
-    this.mesh.renderOrder = 1;
+    this.mesh.renderOrder = decalOrder(DecalLayer.Skid);
     this.matrix.makeScale(0, 0, 0);
     for (let i = 0; i < MAX_SEGMENTS; i++) this.mesh.setMatrixAt(i, this.matrix);
   }

@@ -3,6 +3,7 @@ import { assets } from '../core/Assets';
 import { drawIcon } from '../ui/Icons';
 import { GARAGE_LOT } from './Arena';
 import { Beacon } from './Beacon';
+import { DecalLayer, asDecal, decalOrder } from '../core/Decal';
 
 /** Canvas-drawn floating sign (always faces the camera). */
 function makeSign(): THREE.Sprite {
@@ -51,13 +52,13 @@ export class Garage {
     this.root.add(this.zone.root);
 
     // Hazard stripes on the pad so it reads as "a place", not just a ring.
-    const stripeMat = new THREE.MeshBasicMaterial({ color: 0x3b3340, transparent: true, opacity: 0.35, depthWrite: false });
+    const stripeMat = asDecal(new THREE.MeshBasicMaterial({ color: 0x3b3340, opacity: 0.35 }), DecalLayer.PadStripe);
     const stripe = new THREE.PlaneGeometry(0.6, radius * 1.2).rotateX(-Math.PI / 2);
     for (let i = -2; i <= 2; i++) {
       const m = new THREE.Mesh(stripe, stripeMat);
       m.position.set(i * 1.5, 0.028, 0);
       m.rotation.y = Math.PI / 5;
-      m.renderOrder = 2;
+      m.renderOrder = decalOrder(DecalLayer.PadStripe);
       this.root.add(m);
     }
     const model = assets.has('Garage') ? assets.clone('Garage_Sign') : null;

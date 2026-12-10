@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { type RoadDef, TOWN_SQUARE } from './Layout';
 import { asphaltTexture, cobbleTexture, gravelTexture } from './RoadTextures';
+import { ROAD_LAYERS, offsetStep } from '../core/Decal';
 
 type Surface = 'asphalt' | 'gravel';
 /** Junction corner radius (m) per surface. */
@@ -87,11 +88,10 @@ function worldUV(parts: THREE.BufferGeometry[]): THREE.BufferGeometry {
 }
 
 /** Flat ground decal material, pulled toward the camera by `bias` steps (no z-fighting). */
-function decalMat(bias: number, opts: THREE.MeshStandardMaterialParameters): THREE.MeshStandardMaterial {
-  return new THREE.MeshStandardMaterial({
-    roughness: 0.95, side: THREE.DoubleSide, polygonOffset: true,
-    polygonOffsetFactor: -bias, polygonOffsetUnits: -bias * 4, ...opts,
-  });
+function decalMat(step: number, opts: THREE.MeshStandardMaterialParameters): THREE.MeshStandardMaterial {
+  const m = new THREE.MeshStandardMaterial({ roughness: 0.95, side: THREE.DoubleSide, ...opts });
+  offsetStep(m, step); // 1..ROAD_LAYERS; gameplay decals (Decal.ts) always sit above
+  return m;
 }
 
 /**
@@ -122,7 +122,7 @@ export function buildRoads(roads: readonly RoadDef[]): THREE.Group {
   const sq = TOWN_SQUARE;
   add(worldUV([disc(sq.x, sq.z, sq.half + 0.4, 48)]), decalMat(6, { color: 0xe3dccd }), 0.013);
   add(worldUV([disc(sq.x, sq.z, sq.half, 48)]), decalMat(7, { map: cobbleTexture() }), 0.015);
-  add(buildDashes(roads, js), decalMat(8, { color: 0xfff6e0, roughness: 0.85 }), 0.017);
+  add(buildDashes(roads, js), decalMat(ROAD_LAYERS, { color: 0xfff6e0, roughness: 0.85 }), 0.017);
   return group;
 }
 

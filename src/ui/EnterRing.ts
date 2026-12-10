@@ -1,6 +1,7 @@
 import { icon as svgIcon } from './Icons';
 import * as THREE from 'three';
 import type { PlayerState } from '../game/PlayerState';
+import { DecalLayer, asDecal, decalOrder } from '../core/Decal';
 
 const RING_R = 26;
 const CIRC = 2 * Math.PI * RING_R;
@@ -60,9 +61,9 @@ export class EnterRing {
     this.el.append(svg, icon);
     parent.appendChild(this.el);
 
-    this.glowMat = new THREE.MeshBasicMaterial({ map: glowTexture(), transparent: true, opacity: 0, depthWrite: false });
+    this.glowMat = asDecal(new THREE.MeshBasicMaterial({ map: glowTexture(), opacity: 0 }), DecalLayer.DoorGlow);
     this.marker = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 1.6).rotateX(-Math.PI / 2), this.glowMat);
-    this.marker.renderOrder = 2;
+    this.marker.renderOrder = decalOrder(DecalLayer.DoorGlow);
   }
 
   update(dt: number, camera: THREE.Camera, width: number, height: number): void {

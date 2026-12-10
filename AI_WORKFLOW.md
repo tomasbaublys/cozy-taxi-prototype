@@ -707,3 +707,37 @@ Phone 390×844 (DPR 3) and desktop 1440×900 (DPR 2), fresh save, on foot. Scene
 - `npm run build` passes; `npm test`: 33/33.
 - **Cost on the on-foot camera at 4 spots** (start, square, Cottage Lane, Farm corner), shadows included: 65–80 draw calls, 40–45k triangles, 60 fps in Chrome. Roads add 8 draw calls and replace the old road quads and dash instances.
 - **Files:** all under 250 lines (`Roads.ts` 155, `RoadTextures.ts` 74).
+
+## Ground decals above roads
+
+**Regression from the mesh roads:** road layers use polygon offset up to step 8. That offset scales with the depth slope, so at this camera's oblique angle the roads beat decals that sat only a few millimetres higher. The coral pickup ring around the Café passenger showed only on the grass half.
+
+### Fix: one layering scheme (`src/core/Decal.ts`, new)
+- **Roads** keep polygon-offset steps 1..`ROAD_LAYERS` (8) through `offsetStep()`.
+- **Gameplay decals** go through `asDecal(material, layer)`: offset `ROAD_LAYERS + 2 + layer`, `depthWrite` off, transparent, and a matching `decalOrder(layer)` render order. Bottom to top:
+  1. puddles
+  2. rain ripples
+  3. skid marks
+  4. zone fills
+  5. garage pad stripes
+  6. pickup/drop-off/garage rings
+  7. door glow
+- **Why polygon offset:** it is slope-relative, so the order holds at every camera distance and angle, where height alone z-fights far away. Dust is airborne and marker shadows are shadow-map shading on whatever is below, so neither needed a layer.
+
+### Vibration before the first gesture
+- `haptic()` now returns early until the page has had a user gesture. It checks `navigator.userActivation.hasBeenActive`, or a one-shot capture-phase `pointerdown`/`keydown`/`touchstart` flag.
+- This removes Chrome's "Blocked call to navigator.vibrate" warning during the intro.
+
+### Before / after: Café pickup ring, half on Cottage Lane
+Fresh save, boarded cab parked just south of the Café stop.
+
+| | Before | After |
+|---|---|---|
+| Phone 390×844 | ![](docs/look/before-phone-ring.jpg) | ![](docs/look/after-phone-ring.jpg) |
+| Desktop 1440×900 | ![](docs/look/before-desktop-ring.jpg) | ![](docs/look/after-desktop-ring.jpg) |
+
+### Verification
+- `npm run build` passes; `npm test`: 33/33.
+- **Skid marks:** staged S-shaped trails on asphalt (Cottage Lane), cobbles (town square) and gravel running onto grass (ring road). All render whole and above the surface, with no z-fighting.
+- **Garage pad:** its ring and stripes over the main road also render whole.
+- **Console:** no vibrate warning in the staged runs.
