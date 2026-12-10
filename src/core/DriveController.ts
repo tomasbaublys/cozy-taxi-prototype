@@ -17,7 +17,7 @@ export interface DriveContext {
 }
 
 /**
- * "Point where you want to go" steering: the car steers toward the stick
+ * Touch, mouse and keys: "point where you want to go" steering: the car steers toward the stick
  * direction and the stick magnitude is the throttle. Pulling the stick
  * behind the car brakes, then reverses (with hysteresis to avoid flip-flop).
  */

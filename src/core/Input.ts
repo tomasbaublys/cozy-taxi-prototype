@@ -3,7 +3,8 @@ import { damp } from './MathUtils';
 /**
  * Unified input: a floating virtual thumbstick (touch / mouse drag anywhere)
  * plus WASD / Arrow keys. Both resolve into one screen-space direction vector
- * (x = right, y = up, length 0..1) so the driving logic has a single code path.
+ * (x = right, y = up, length 0..1), so keys and stick steer identically:
+ * the car heads toward that direction on screen.
  */
 export interface InputState {
   /** Screen-space direction, x right / y up, magnitude 0..1 (smoothed). */
@@ -38,7 +39,13 @@ export class Input {
   private readonly rawStick = { x: 0, y: 0 };
   private readonly keys = new Set<string>();
   private hadInput = false;
-  readonly state: InputState = { x: 0, y: 0, magnitude: 0, handbrake: false, source: 'none' };
+  readonly state: InputState = {
+    x: 0,
+    y: 0,
+    magnitude: 0,
+    handbrake: false,
+    source: 'none',
+  };
 
   constructor(private readonly el: HTMLElement) {
     el.addEventListener('pointerdown', this.onPointerDown);
@@ -49,6 +56,12 @@ export class Input {
     window.addEventListener('keydown', this.onKeyDown);
     window.addEventListener('keyup', this.onKeyUp);
     window.addEventListener('blur', this.reset);
+    // Make sure the page owns keyboard focus from the first frame.
+    el.tabIndex = -1;
+    el.style.outline = 'none';
+    el.addEventListener('pointerdown', () => el.focus({ preventScroll: true }));
+    window.focus();
+    el.focus({ preventScroll: true });
   }
 
   update(dt: number): void {
@@ -74,10 +87,12 @@ export class Input {
       source = 'keys';
     }
 
-    // Light smoothing removes jitter without adding perceptible lag.
+    // Light smoothing removes stick jitter and blends key diagonals; keys use a faster
+    // rate so the first press responds immediately.
     const s = this.state;
-    s.x = damp(s.x, tx, 22, dt);
-    s.y = damp(s.y, ty, 22, dt);
+    const rate = source === 'keys' ? 45 : 22;
+    s.x = damp(s.x, tx, rate, dt);
+    s.y = damp(s.y, ty, rate, dt);
     s.magnitude = Math.min(1, Math.hypot(s.x, s.y));
     s.handbrake = this.axis(KEY_HANDBRAKE) > 0;
     s.source = source;

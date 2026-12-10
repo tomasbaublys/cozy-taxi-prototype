@@ -59,6 +59,12 @@ export class Game {
   }
 
   start(): void {
+    // Pre-compile every shader (incl. dust / skid FX) so nothing stalls on the first input.
+    this.dust.emit(this.taxi.position, this.taxi.velocity, 0);
+    this.dust.update(0);
+    this.renderer.compile(this.scene, this.cameraRig.camera);
+    this.renderer.render(this.scene, this.cameraRig.camera);
+    this.dust.update(10); // expire the warm-up puff
     this.timer.connect(document);
     this.renderer.setAnimationLoop(this.frame);
   }

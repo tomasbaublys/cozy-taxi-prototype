@@ -20,12 +20,12 @@ export const TAXI_TUNING = {
   steerResponse: 12,
   yawResponse: 11,
   // Traction curve: full grip → drift grip as lateral slip builds.
-  grip: 9.5,
-  driftGrip: 4.2,
-  handbrakeGrip: 1.6,
-  driftSlipEnter: 3.6,
-  driftSlipExit: 1.4,
-  driftYawBoost: 0.3,
+  grip: 12.5,
+  driftGrip: 6.5,
+  handbrakeGrip: 1.8,
+  driftSlipEnter: 5.2,
+  driftSlipExit: 2.2,
+  driftYawBoost: 0.25,
   driftScrub: 2.5,
   slideToForward: 0.35,
   // Suspension feel.

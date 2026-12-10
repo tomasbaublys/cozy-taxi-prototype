@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { AABB } from '../core/Collision';
+import { buildGround } from './Ground';
 
 interface BlockDef {
   x: number;
@@ -38,20 +39,12 @@ export function buildArena(): Arena {
   const group = new THREE.Group();
   const colliders: AABB[] = [];
 
-  const ground = new THREE.Mesh(
-    new THREE.PlaneGeometry(HALF * 4, HALF * 4),
-    new THREE.MeshStandardMaterial({ color: 0xe9d3b0, roughness: 1 }),
+  group.add(
+    buildGround(HALF, [
+      { x0: 12, z0: -HALF, x1: 12, z1: HALF, width: 7 },
+      { x0: -HALF, z0: -6, x1: HALF, z1: -6, width: 7 },
+    ]),
   );
-  ground.rotation.x = -Math.PI / 2;
-  ground.receiveShadow = true;
-  group.add(ground);
-
-  const grid = new THREE.GridHelper(HALF * 2, 44, 0xc9a982, 0xd8bf9b);
-  grid.position.y = 0.01;
-  const gridMat = grid.material as THREE.Material;
-  gridMat.transparent = true;
-  gridMat.opacity = 0.55;
-  group.add(grid);
 
   const addBlock = (b: BlockDef, colorHex: number): void => {
     const mesh = new THREE.Mesh(
