@@ -54,7 +54,7 @@ export class ActionButtons {
   }
 
   update(): void {
-    const driving = this.state.isDriving;
+    const driving = this.state.acceptsDriveInput;
     if (driving !== this.driftShown) {
       this.driftShown = driving;
       this.toggle(this.drift, driving);

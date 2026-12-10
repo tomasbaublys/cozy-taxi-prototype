@@ -74,10 +74,11 @@ export class Game {
       this.skids.mesh, this.dust.mesh, this.enterRing.marker,
     );
 
-    // Start on foot a few metres from the parked cab, facing its driver door.
+    // Start on foot ~4.5 m below the driver door (screen-up = +Z, door on the cab's +X side),
+    // so the whole cab and the door ring sit in frame just above the player.
     this.taxi.position.set(0, 0, 0);
     this.taxi.update(0.001, PARKED, this.arena.colliders); // sync mesh
-    this.player.place(4.2, -3.2, Math.atan2(-4.2, 3.2));
+    this.player.place(1.5, -4.5, 0);
     this.cameraRig.setOnFoot(true);
     this.cameraRig.snapTo(this.player.position);
 
@@ -129,7 +130,7 @@ export class Game {
       const move = this.cameraRig.screenToWorld(s.x, s.y);
       this.playerState.update(h, move.x, move.z, action);
 
-      const cmd = this.playerState.isDriving
+      const cmd = this.playerState.acceptsDriveInput
         ? this.drive.update(s, {
             yaw: this.taxi.yaw,
             forwardSpeed: this.taxi.forwardSpeed,

@@ -5,7 +5,7 @@ import type { Taxi } from '../entities/Taxi';
 
 /** Driver sits on the car's local +X side (left-hand drive). */
 export const DRIVER_SIDE = 1;
-export const ENTER_ZONE_RADIUS = 2.0;
+export const ENTER_ZONE_RADIUS = 2.5;
 const HALF_SIDE = 0.95;
 const HALF_LENGTH = 1.95;
 const DOOR_Z = -0.15; // along forward axis, roughly the front-seat position

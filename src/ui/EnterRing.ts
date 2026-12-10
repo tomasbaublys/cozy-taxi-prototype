@@ -40,7 +40,7 @@ export class EnterRing {
     parent.appendChild(this.el);
 
     this.marker = new THREE.Mesh(
-      new THREE.RingGeometry(0.85, 1.05, 32).rotateX(-Math.PI / 2),
+      new THREE.RingGeometry(0.95, 1.15, 32).rotateX(-Math.PI / 2),
       new THREE.MeshBasicMaterial({ color: 0xffc531, transparent: true, opacity: 0.8, depthWrite: false }),
     );
     this.marker.renderOrder = 2;
@@ -56,7 +56,7 @@ export class EnterRing {
       this.pulse += dt;
       s.doorAnchor(this.anchor);
       this.marker.position.set(this.anchor.x, 0.03, this.anchor.z);
-      const k = s.inZone ? 1.15 : 1 + Math.sin(this.pulse * 4) * 0.08;
+      const k = s.inZone ? 1.08 : 1 + Math.sin(this.pulse * 4) * 0.08;
       this.marker.scale.setScalar(k);
     }
 
@@ -75,7 +75,7 @@ export class EnterRing {
     if (s.mode !== 'Entering') this.el.classList.remove('done');
 
     s.doorAnchor(this.anchor);
-    this.anchor.y = 2.4;
+    this.anchor.y = 2.2;
     this.anchor.project(camera);
     const x = (this.anchor.x * 0.5 + 0.5) * width;
     const y = (-this.anchor.y * 0.5 + 0.5) * height;

@@ -9,14 +9,21 @@ import { DRIVER_SIDE, ENTER_ZONE_RADIUS, doorPoint, findExitSpot, taxiBlocker } 
 
 export type PlayerMode = 'OnFoot' | 'Entering' | 'Driving' | 'Exiting';
 
-export const ENTER_FILL_TIME = 1.0;
+export const ENTER_FILL_TIME = 0.7;
 const ENTER_ANIM_TIME = 0.5;
 const EXIT_ANIM_TIME = 0.42;
-/** Exit allowed below ~3 km/h; hysteresis avoids button flicker. */
-const EXIT_SHOW_SPEED = 3 / 3.6;
-const EXIT_HIDE_SPEED = 5 / 3.6;
+/** Exit offered below ~10 km/h; hysteresis avoids button flicker. */
+const EXIT_SHOW_SPEED = 10 / 3.6;
+const EXIT_HIDE_SPEED = 13 / 3.6;
+/** Auto-brake finishes when the cab is this slow, or after the timeout (never hangs). */
+const STOPPED_SPEED = 0.15;
+const AUTO_BRAKE_TIMEOUT = 1.5;
 /** "Walking slowly" — fills regardless of heading. */
-const SLOW_SPEED = 1.3;
+const SLOW_SPEED = 2.0;
+/** Inside the ground ring itself the player is clearly at the door: fills regardless of heading. */
+const ENTER_CORE_RADIUS = 1.25;
+/** Ring centre, metres out from the driver door (shared by zone, heading check and markers). */
+const RING_OUTWARD = 0.55;
 
 /**
  * OnFoot → Entering → Driving → Exiting → OnFoot.
@@ -31,6 +38,8 @@ export class PlayerState {
   filling = false;
   /** Exit button / E key available. */
   canExit = false;
+  /** Exit requested: auto-braking to a stop, then the Exiting animation starts. */
+  exitPending = false;
 
   private animT = 0;
   /** Blocks auto re-entry right after exiting until the player walks off or heads back in. */
@@ -52,9 +61,14 @@ export class PlayerState {
     return this.mode === 'Driving';
   }
 
+  /** Player steers the cab (false while auto-braking for an exit). */
+  get acceptsDriveInput(): boolean {
+    return this.mode === 'Driving' && !this.exitPending;
+  }
+
   /** World door position used by the enter ring. */
   doorAnchor(out: THREE.Vector3): THREE.Vector3 {
-    return doorPoint(this.taxi, DRIVER_SIDE, 0.1, out);
+    return doorPoint(this.taxi, DRIVER_SIDE, RING_OUTWARD, out);
   }
 
   /** @param moveX,moveZ world-space move intent (0..1). @param action one-shot E / Exit press. */
@@ -68,7 +82,7 @@ export class PlayerState {
         this.updateEntering(dt);
         break;
       case 'Driving':
-        this.updateDriving(action);
+        this.updateDriving(dt, action);
         break;
       case 'Exiting':
         this.updateExiting(dt);
@@ -78,9 +92,13 @@ export class PlayerState {
 
   private updateEnterZone(dt: number, moveX: number, moveZ: number): void {
     const p = this.player.position;
-    doorPoint(this.taxi, DRIVER_SIDE, 0.55, this.tmp);
-    this.inZone = Math.hypot(p.x - this.tmp.x, p.z - this.tmp.z) <= ENTER_ZONE_RADIUS;
+    const ring = this.doorAnchor(this.tmp);
+    const toRingX = ring.x - p.x;
+    const toRingZ = ring.z - p.z;
+    const ringDist = Math.hypot(toRingX, toRingZ);
+    this.inZone = ringDist <= ENTER_ZONE_RADIUS;
 
+    // Re-entry lock (after exiting) clears on deliberate stick input into the cab body.
     const toCabX = this.taxi.position.x - p.x;
     const toCabZ = this.taxi.position.z - p.z;
     const toCabLen = Math.hypot(toCabX, toCabZ) || 1;
@@ -94,9 +112,13 @@ export class PlayerState {
     }
     if (this.entryLock && intentToward) this.entryLock = false;
 
+    // Fill when: inside the ring, walking slowly, or heading toward the ring centre.
+    // Fast walkers passing wide of the door head away from the centre and pause instead.
     const speed = this.player.speed;
-    const movingToward = speed > 0.05 && (this.player.velocity.x * toCabX + this.player.velocity.z * toCabZ) / (speed * toCabLen) > 0.2;
-    this.filling = !this.entryLock && (speed < SLOW_SPEED || movingToward);
+    const v = this.player.velocity;
+    const movingToward = speed > 0.05 && ringDist > 1e-3 && (v.x * toRingX + v.z * toRingZ) / (speed * ringDist) > 0.2;
+    const inCore = ringDist <= ENTER_CORE_RADIUS;
+    this.filling = !this.entryLock && (inCore || speed < SLOW_SPEED || movingToward);
     if (this.filling) this.enterProgress = Math.min(1, this.enterProgress + dt / ENTER_FILL_TIME);
 
     if (this.enterProgress >= 1) {
@@ -130,18 +152,37 @@ export class PlayerState {
     }
   }
 
-  private updateDriving(action: boolean): void {
+  private updateDriving(dt: number, action: boolean): void {
     // Keep the hidden player glued to the cab so camera / audio anchors stay valid.
     this.player.position.copy(this.taxi.position);
+
+    if (this.exitPending) {
+      this.animT += dt;
+      if (this.taxi.speed < STOPPED_SPEED || this.animT > AUTO_BRAKE_TIMEOUT) this.beginExit();
+      return;
+    }
+
     const speed = this.taxi.speed;
     if (speed < EXIT_SHOW_SPEED) this.canExit = true;
     else if (speed > EXIT_HIDE_SPEED) this.canExit = false;
     if (!action || !this.canExit) return;
 
-    const spot = findExitSpot(this.taxi, this.colliders, PLAYER_TUNING.radius);
-    if (!spot) return; // fully boxed in: stay in the cab, the player can drive out
+    // Parking brake on: Taxi.parked brakes the cab to a stop, then we hop out.
+    this.exitPending = true;
     this.canExit = false;
+    this.animT = 0;
     this.taxi.parked = true;
+  }
+
+  private beginExit(): void {
+    this.exitPending = false;
+    const spot = findExitSpot(this.taxi, this.colliders, PLAYER_TUNING.radius);
+    if (!spot) {
+      // Fully boxed in: release the brake and hand control back; the player can drive out.
+      this.taxi.parked = false;
+      return;
+    }
+    this.taxi.velocity.set(0, 0, 0);
     this.to.set(spot.x, 0, spot.z);
     doorPoint(this.taxi, spot.side, 0.05, this.exitDoor);
     this.from.copy(this.exitDoor);
