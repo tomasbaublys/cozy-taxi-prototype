@@ -32,13 +32,6 @@ body { display: flex; align-items: center; justify-content: center; }
   background: rgba(43, 34, 48, 0.55); color: #fff4e2; font-size: 12px; line-height: 1.35;
   pointer-events: none; white-space: pre; font-variant-numeric: tabular-nums;
 }
-.hint {
-  position: absolute; left: 50%; bottom: 9%; transform: translateX(-50%);
-  padding: 10px 16px; border-radius: 999px; background: rgba(43, 34, 48, 0.7);
-  color: #fff4e2; font-size: 14px; text-align: center; pointer-events: none;
-  transition: opacity 0.6s ease-out; white-space: nowrap;
-}
-.hint.hidden { opacity: 0; }
 
 /* --- M2: enter ring --- */
 .enter-ring {
@@ -185,9 +178,3 @@ body { display: flex; align-items: center; justify-content: center; }
 .edge-ind.edge-small .edge-arrow { transform-origin: 9px 11px; scale: 0.7; }
 .drift-pop { color: #ff9a4a; -webkit-text-stroke-color: #6b2a12; font-size: 26px; animation-duration: 0.9s; }
 .drift-pop.big { font-size: 32px; color: #ffcf3a; }
-.mute-btn {
-  position: absolute; right: 12px; top: 62px; width: 40px; height: 40px; border-radius: 50%; border: 0;
-  background: rgba(43, 34, 48, 0.6); font-size: 18px; line-height: 40px; padding: 0; cursor: pointer;
-  pointer-events: auto; touch-action: none; box-shadow: 0 3px 8px rgba(30, 20, 30, 0.25);
-}
-.mute-btn.off { opacity: 0.7; }

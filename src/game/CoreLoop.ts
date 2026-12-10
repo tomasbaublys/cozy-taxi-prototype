@@ -13,8 +13,10 @@ import { ProgressRing } from '../ui/ProgressRing';
 import { UpgradePanel } from '../ui/UpgradePanel';
 import { Economy } from './Economy';
 import { GARAGE_POS, GARAGE_RADIUS, GarageZone } from './GarageZone';
+import type { ObjectiveEvent } from './Objectives';
 import type { PlayerState } from './PlayerState';
 import { RideManager, ZONE_RADIUS } from './RideManager';
+import type { Spot } from './RideSpots';
 import { type UpgradeId, applyUpgrades, fareMultiplier } from './Upgrades';
 
 /**
@@ -26,13 +28,15 @@ export class CoreLoop {
   private readonly passenger = new Passenger();
   private readonly pickupBeacon = new Beacon(0xff6b5a, ZONE_RADIUS, false);
   private readonly destBeacon = new Beacon(0x4fd1b5, ZONE_RADIUS, true);
+  /** Objective spot visited on foot (e.g. the Bakery). */
+  private readonly placeBeacon = new Beacon(0xffc531, 2.2, true);
   private readonly garage = new Garage(GARAGE_POS.x, GARAGE_POS.z, GARAGE_RADIUS);
   private readonly routeArrow = new RouteArrow();
   private readonly sparkles = new Sparkles();
   private readonly ride: RideManager;
   private readonly garageZone: GarageZone;
   private readonly rideRing: ProgressRing;
-  private readonly cash: CashHud;
+  readonly cash: CashHud;
   private readonly edge: EdgeIndicator;
   /** Small secondary badge: garage is affordable but not the main target. */
   private readonly garageBadge: EdgeIndicator;
@@ -40,6 +44,14 @@ export class CoreLoop {
   private readonly taxiBadge: EdgeIndicator;
   /** Set on drop-off when an upgrade is affordable; cleared on next pickup or garage visit. */
   private garageNudge = false;
+  /** Objectives: 'off' = never guide to the garage, 'nudge' = after drop-offs, 'goal' = whenever no fare is aboard. */
+  garageMode: 'off' | 'nudge' | 'goal' = 'nudge';
+  /** Objective place to guide to (between fares), or null. */
+  place: THREE.Vector3 | null = null;
+  placeIcon = '🥐';
+  /** Game events for objectives / stats. */
+  onEvent: ((e: ObjectiveEvent) => void) | null = null;
+  private lastMode = '';
   private readonly scratch = new THREE.Vector3();
   private readonly panel: UpgradePanel;
   private readonly ringPos = new THREE.Vector3();
@@ -70,20 +82,16 @@ export class CoreLoop {
 
     this.ride.onPayout = (pay, at) => {
       this.economy.earn(pay.fare + pay.tip);
+      this.onEvent?.({ type: 'deliver', dest: this.ride.destName, tip: pay.tip, tags: pay.tags });
+      this.onEvent?.({ type: 'earn', amount: pay.fare + pay.tip });
       this.garageNudge = true;
       if (this.camera) this.cash.payout(pay, at, this.camera, this.viewW, this.viewH);
     };
     this.panel.onBuy = (id) => this.buy(id);
     this.panel.onClose = () => this.garageZone.close();
-    this.cash.onReset = () => {
-      this.economy.reset();
-      this.applyLevels();
-      this.cash.flash('Progress reset (test)');
-    };
-
     scene.add(
       this.passenger.root, this.pickupBeacon.root, this.destBeacon.root,
-      this.garage.root, this.routeArrow.root, this.sparkles.mesh,
+      this.garage.root, this.routeArrow.root, this.sparkles.mesh, this.placeBeacon.root,
     );
   }
 
@@ -97,14 +105,50 @@ export class CoreLoop {
    * while an upgrade is affordable, until the next pickup (or the garage is visited).
    */
   private get garageGuided(): boolean {
-    return this.garageNudge && this.economy.canAffordAny() && !this.garageZone.open;
+    if (this.garageMode === 'off' || this.aboard || !this.economy.canAffordAny() || this.garageZone.open) return false;
+    return this.garageMode === 'goal' || this.garageNudge;
+  }
+
+  /** A passenger is in (or climbing into / out of) the cab. */
+  get aboard(): boolean {
+    const m = this.ride.mode;
+    return m === 'PickingUp' || m === 'Riding' || m === 'DroppingOff';
+  }
+
+  /** The objective place is the guidance target (no fare aboard, garage not guided). */
+  private get placeGuided(): boolean {
+    return this.place !== null && !this.aboard && !this.garageGuided;
+  }
+
+  /** Objectives can steer the next fare's destination (null = random). */
+  set destPicker(pick: ((from: Spot) => number | null) | null) {
+    this.ride.pickDest = pick;
+  }
+
+  /** A passenger is waiting and on screen (ends the intro). */
+  passengerInView(camera: THREE.Camera): boolean {
+    return this.ride.mode === 'Waiting' && RouteArrow.onScreen(this.ride.target, camera, this.scratch);
+  }
+
+  /** Shown in the cash banner (objective rewards etc.). */
+  flash(text: string): void {
+    this.cash.flash(text);
+  }
+
+  /** Small bonus (objective reward): counter ticks up with a bounce; not a fare. */
+  bonus(amount: number): void {
+    if (amount > 0) this.economy.earn(amount);
   }
 
   /** Fixed-step logic. */
   step(dt: number, stickMag: number): void {
     const guided = this.garageGuided;
-    this.ride.isGuidanceTarget = !guided;
+    this.ride.isGuidanceTarget = !guided && !this.placeGuided;
     this.ride.update(dt);
+    if (this.ride.mode !== this.lastMode) {
+      this.lastMode = this.ride.mode;
+      if (this.lastMode === 'PickingUp') this.onEvent?.({ type: 'pickup' });
+    }
     if (this.ride.mode === 'PickingUp' || this.ride.mode === 'Riding') this.garageNudge = false;
     const aboard = this.ride.mode === 'PickingUp' || this.ride.mode === 'Riding' || this.ride.mode === 'DroppingOff';
     this.garageZone.update(dt, guided, stickMag, this.economy.canAffordAny() && !aboard);
@@ -118,15 +162,22 @@ export class CoreLoop {
     this.viewH = h;
     const ride = this.ride;
     const toGarage = this.garageGuided;
-    const target = toGarage ? GARAGE_POS : ride.hasTarget ? ride.target : null;
+    const toPlace = this.placeGuided;
+    const target = toGarage ? GARAGE_POS : toPlace ? this.place : ride.hasTarget ? ride.target : null;
     this.routeArrow.update(dt, this.taxi.position, target, camera, driving);
 
     const pickup = ride.mode === 'Waiting';
-    const variant = toGarage ? 'garage' : pickup ? 'pickup' : 'dropoff';
-    const icon = toGarage ? '🔧' : pickup ? '🙋' : '🏁';
-    this.edge.update(driving && target !== null && this.routeArrow.targetOffScreen, target ?? GARAGE_POS, icon, variant, camera, w, h);
+    // On foot the objective place keeps its badge (the arrow is a driving aid).
+    const placeOnFoot = !driving && this.place !== null && !RouteArrow.onScreen(this.place, camera, this.scratch);
+    const variant = toGarage || toPlace || placeOnFoot ? 'garage' : pickup ? 'pickup' : 'dropoff';
+    const icon = toGarage ? '🔧' : toPlace || placeOnFoot ? this.placeIcon : pickup ? '🙋' : '🏁';
+    this.edge.update((driving && target !== null && this.routeArrow.targetOffScreen) || placeOnFoot,
+      (placeOnFoot ? this.place : target) ?? GARAGE_POS, icon, variant, camera, w, h);
+    if (this.place) this.placeBeacon.place(this.place.x, this.place.z);
+    this.placeBeacon.setVisible(this.place !== null);
+    this.placeBeacon.update(dt, false, !toPlace && driving);
     // Garage affordable but not the main target: small badge only, when the garage is off-screen.
-    const badge = driving && !toGarage && this.economy.canAffordAny() && !RouteArrow.onScreen(GARAGE_POS, camera, this.scratch);
+    const badge = driving && !toGarage && this.garageMode !== 'off' && this.economy.canAffordAny() && !RouteArrow.onScreen(GARAGE_POS, camera, this.scratch);
     this.garageBadge.update(badge, GARAGE_POS, '🔧', 'garage', camera, w, h);
     const taxiOff = !driving && !RouteArrow.onScreen(this.taxi.position, camera, this.scratch);
     this.taxiBadge.update(taxiOff, this.taxi.position, '🚕', 'taxi', camera, w, h);
@@ -145,6 +196,7 @@ export class CoreLoop {
     if (!this.economy.buy(id)) return;
     this.applyLevels();
     this.cash.spend();
+    this.onEvent?.({ type: 'buy' });
     this.panel.celebrate(id);
     this.sparkles.burst(this.taxi.position);
     this.taxi.bump(0, 2.2);

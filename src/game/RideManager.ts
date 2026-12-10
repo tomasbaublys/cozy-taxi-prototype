@@ -51,6 +51,8 @@ export class RideManager {
   fareMult = 1;
   /** False while the arrow points elsewhere (garage): only dims the beacon (pickup uses heading). */
   isGuidanceTarget = true;
+  /** Optional destination picker (objectives steer the next fare, e.g. to the countryside). */
+  pickDest: ((from: Spot) => number | null) | null = null;
   private readonly tracker = new RideTracker();
 
   private timer = 0;
@@ -74,6 +76,10 @@ export class RideManager {
     private readonly destBeacon: Beacon,
   ) {
     colliders.push(this.passengerBox);
+  }
+
+  get destName(): string {
+    return this.dest?.name ?? '';
   }
 
   /** Cab must stay put while someone climbs in / out. */
@@ -197,7 +203,7 @@ export class RideManager {
     this.taxi.bump(-DRIVER_SIDE, 0.6);
     sfx.play('door');
     const from = this.pickup;
-    const di = from ? pickSpot(from.x, from.z, MIN_RIDE_DIST, SPOTS.indexOf(from)) : 0;
+    const di = from ? (this.pickDest?.(from) ?? pickSpot(from.x, from.z, MIN_RIDE_DIST, SPOTS.indexOf(from))) : 0;
     this.dest = SPOTS[di] ?? SPOTS[0] ?? null;
     this.lastDest = di;
     if (!from || !this.dest) {

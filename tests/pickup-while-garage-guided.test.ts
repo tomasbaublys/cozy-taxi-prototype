@@ -5,6 +5,7 @@ import { clamp, wrapAngle } from '../src/core/MathUtils';
 import { Beacon } from '../src/entities/Beacon';
 import { Passenger } from '../src/entities/Passenger';
 import { Taxi } from '../src/entities/Taxi';
+import { driverIntent } from '../src/game/Approach';
 import { GARAGE_POS, GarageZone } from '../src/game/GarageZone';
 import type { PlayerState } from '../src/game/PlayerState';
 import { RideManager, ZONE_RADIUS } from '../src/game/RideManager';
@@ -20,7 +21,9 @@ interface Run { mode: string; garageOpen: boolean; seconds: number }
  * CoreLoop, with the garage as the arrow target (affordable upgrade after a drop-off). A simple
  * "thumb" driver steers at `aim` and holds `cruiseKmh`.
  */
-function simulate(passenger: Spot, start: { x: number; z: number }, aim: { x: number; z: number }, cruiseKmh: number): Run {
+function simulate(
+  passenger: Spot, start: { x: number; z: number; yaw?: number }, aim: { x: number; z: number }, cruiseKmh: number, seconds = 30,
+): Run {
   const taxi = new Taxi();
   const player = { acceptsDriveInput: true, isDriving: true } as unknown as PlayerState;
   const colliders: AABB[] = [];
@@ -30,10 +33,14 @@ function simulate(passenger: Spot, start: { x: number; z: number }, aim: { x: nu
   (ride as unknown as { spawnPassenger(s: Spot): void }).spawnPassenger(passenger);
 
   taxi.position.set(start.x, 0, start.z);
-  taxi.yaw = Math.atan2(aim.x - start.x, aim.z - start.z);
+  taxi.yaw = start.yaw ?? Math.atan2(aim.x - start.x, aim.z - start.z);
   taxi.velocity.set(Math.sin(taxi.yaw), 0, Math.cos(taxi.yaw)).multiplyScalar(cruiseKmh / 3.6);
   const cmd: DriveCommand = { throttle: 0, steer: 0, handbrake: false };
-  for (let i = 0; i < 60 * 30; i++) {
+  for (let i = 0; i < 60 * seconds; i++) {
+    // The thumb holds the stick at `aim` (world direction, full deflection), as Game feeds it.
+    const ad = Math.hypot(aim.x - taxi.position.x, aim.z - taxi.position.z) || 1;
+    driverIntent.x = (aim.x - taxi.position.x) / ad;
+    driverIntent.z = (aim.z - taxi.position.z) / ad;
     ride.isGuidanceTarget = false; // arrow points at the garage
     ride.update(DT);
     garage.update(DT, true, 1, true);
@@ -44,7 +51,7 @@ function simulate(passenger: Spot, start: { x: number; z: number }, aim: { x: nu
     cmd.throttle = taxi.speed * 3.6 < cruiseKmh ? 1 : 0;
     taxi.update(DT, ride.holdsCab || garage.holdsCab ? PARKED : cmd, colliders);
   }
-  return { mode: ride.mode, garageOpen: garage.open, seconds: 30 };
+  return { mode: ride.mode, garageOpen: garage.open, seconds };
 }
 
 describe('waiting passenger while the garage is the guidance target', () => {
@@ -58,6 +65,15 @@ describe('waiting passenger while the garage is the guidance target', () => {
       const r = simulate(roadside, start, GARAGE_POS, kmh);
       expect(r.mode).toBe('Waiting');
       expect(r.garageOpen).toBe(true);
+    });
+  }
+
+  for (const kmh of [50, 54]) {
+    it(`orbiting the passenger at ${kmh} km/h with the stick held at them: picked up (no endless circling)`, () => {
+      // 8 m east of the passenger, driving north (tangent): steering at them alone just circles.
+      const r = simulate(roadside, { x: roadside.x + 8, z: roadside.z, yaw: 0 }, roadside, kmh, 20);
+      expect(r.mode).toBe('PickingUp');
+      expect(r.seconds).toBeLessThan(10);
     });
   }
 

@@ -346,3 +346,134 @@ Rides completed, but the cab tended to circle the target instead of driving in. 
 - **Verification:**
   - Build OK, and `npm test` passes 9/9.
   - The ride bot still reaches every pickup; rides took 10–14 s of driving.
+
+## M5: Intro hook, 10 measured objectives, final UI
+
+### Plan / file tree
+- `src/game/Objectives.ts`
+  - Pure objective logic: 10 definitions, an event-driven `handle()`, a fixed-step `tick()`, and `snapshot()` / `restore()`.
+  - No DOM, so it runs headless in tests.
+- `src/game/Shift.ts`: runs the first shift.
+  - Intro state, then objectives, then the shift-complete screen.
+  - Turns game state into objective events.
+  - Steers guidance to the active objective: the garage only during "buy" steps, the Bakery and ducks stops, and countryside/town fares.
+  - Logs measured durations and saves progress.
+- `src/game/Approach.ts`: the shared "is the cab coming for it?" rule, now including stick intent (see the bugs below).
+- `src/ui/ObjectiveCard.ts`, `IntroOverlay.ts`, `PauseMenu.ts`, `ShiftComplete.ts`, `src/hud.css`.
+- `DebugHud` is now hidden by default; the old `MuteButton` was folded into the pause menu.
+- `tests/objectives.test.ts` (15 cases) and `scripts/playthrough.mjs` (`npm run playthrough`).
+- Hooks into existing code:
+  - CoreLoop: `onEvent`, `garageMode`, `place`, `destPicker`, `bonus()`.
+  - RideManager: `pickDest`, `destName`.
+  - DriveFx: `onDriftEnd`.
+  - Economy: objectives are stored in the same save; new `owned` and `allMaxed` getters.
+  - Sfx: new `chime`.
+
+### Intro
+- **Title:** "Cozy Taxi" plus the hook "Your first day as the town's taxi driver", over the live town with no loading wait.
+- **Finger hint:** an animated drag hint shows from the first frame.
+- **One line per step:**
+  - "Drag to walk to your taxi 🚕"
+  - "Wait by the door to hop in"
+  - "Hopping in…"
+- **End:** the intro ends when the first passenger (beside the cab on a fresh save) is on screen, with a 6 s safety fallback. It then shows "A passenger! Go pick them up 🙋".
+- **Returning players** skip the intro: either `introDone` is saved, or a pre-M5 save already has cash or upgrades.
+
+### Objectives as shipped (vs the brief's list) and why
+Each objective rewards a small cash bonus and shows a chime, confetti and a "+$" pop. The card then slides to the next objective.
+
+1. **First fares, 2 rides.** The brief's #1 and #2 are merged: the first passenger stands beside the cab, so one pickup plus drop-off measured ~14 s.
+2. **Earn $14 in tips** (Speedy!/Smooth!).
+3. **4 drift boosts.** A drift of 1 s+ through a turn ends in a boost. "Drift 2 s" measured 13–20 s.
+4. **2 tipped rides in a row.** A ride with no tip resets the streak.
+5. **Buy the first upgrade, then deliver 2 fares with it.** The garage trip alone took ~15 s.
+6. **Park by the 🥐 Bakery and hop out → walk ~25 m to feed the ducks 🦆 → walk back and hop in.** Teaches exit and enter. On foot, the place keeps an edge badge.
+7. **Countryside and back.** The next fare is forced to the farthest country stop, then a fare back into town.
+8. **2 Stylish! tips** (drift during rides). A chain of 3 boosts, each within 4 s of the last, also completes it.
+9. **Earn $160 more this shift.** Counted from activation; objective rewards don't count.
+10. **Buy a second upgrade, then deliver 2 last fares → "Shift complete!"** Shows rides, tips, best drift and shift time, with Keep driving / Replay from start.
+- **No soft-locks:**
+  - Progress counts however the player gets there: driving to the pond and hopping out also works.
+  - An upgrade already owned (or everything maxed) skips the buy step.
+  - Corrupt saves are clamped.
+  - Before the upgrade objective, the garage is never the arrow target, so the M4 "nudge" no longer pulls new players off the lesson. The pad still works if visited.
+
+### Measurement
+- **Method:** `scripts/playthrough.mjs` runs on a fresh save.
+  - The autopilot only uses the stick vector, DRIFT, EXIT and the upgrade buttons.
+  - The real game loop is stepped at exactly 1/60 s per frame (fast-forward). Intro and objective timers use the same fixed-step clock, so the numbers equal real-time 60 fps play.
+  - Every objective also logs `[obj] n id: Xs` to the console and the debug overlay.
+- **Two profiles:**
+  - *Efficient*: full stick, straight lines (a lower bound).
+  - *Casual*: first touch at 3 s, 2.5 s to read each card, a 0.35 s lagging and ±17° wobbly thumb, 1 s to notice a new target, hesitation at menus and EXIT.
+- **Results:** final tuning, 3 runs per profile. Spawns and destinations are random, hence the ranges.
+
+| # | Objective | Efficient median (range) s | Casual median (range) s |
+|---|---|---|---|
+| – | First input | 2.2 | 3.7 |
+| – | Intro (load → first passenger in view) | 5.3 | 8.1 |
+| 1 | First fares (2) | 46 (44–47) | 50 (46–67) |
+| 2 | Earn $14 in tips | 38 (24–114) | 66 (54–98) |
+| 3 | 4 drift boosts | 44 (33–50) | 38 (29–61) |
+| 4 | 2 tipped rides in a row | 47 (44–57) | 56 (48–79) |
+| 5 | First upgrade + 2 fares | 68 (64–74) | 61 (59–64) |
+| 6 | Bakery → ducks on foot → back | 41 (21–55) | 45 (38–71) |
+| 7 | Countryside & back | 49 (47–56) | 59 (53–65) |
+| 8 | 2 Stylish! tips | 54 (46–68) | 60 (49–116) |
+| 9 | Earn $160 | 59 (49–64) | 62 (59–64) |
+| 10 | Second upgrade + 2 fares | 50 (48–73) | 68 (59–68) |
+| | **Total shift** | **8:30** (7:51–9:50) | **10:04** (9:08–10:59) |
+
+- **Outcome:** every median is 30–90 s.
+  - The intro (5–8 s) is well under 60 s, and first input (2–4 s) is well under 15 s.
+  - A later single run of the in-repo script (efficient) measured 10:00, with every objective 44–82 s.
+- **Known outliers** come from random spawns and tip amounts:
+  - "Tips" was once 114 s, after a run of rides earning no tip.
+  - "Stylish" was once 116 s (casual).
+  - "Stroll" was once 21 s, when the previous fare happened to end near the Bakery.
+- **Caveat:** the casual profile is still a tidy driver. Real first-time players will be slower, which is why medians are placed in the lower-middle of the window. M6 measures real phones.
+
+### Tuning history (reverted / changed ideas)
+- The brief's list as written gave a 6:00 shift with six objectives under 30 s and "style" at 130 s. Changes, in order:
+  - Merged #1 and #2 into first fares ×2.
+  - "Drift 2 s" → 3 s → 4 s in total → **4 boosts**. Seconds of drift varied 10–60 s; boosts are one per turn, so the time is steadier.
+  - Tip goal: 1 tip ride → $20 (casual hit 92–129 s) → $12 (several runs under 30 s) → **$14**.
+  - Style: Stylish once, or any 2 boosts (11–20 s) → or a 2-boost chain within 5 s (still 11–36 s) → **2 Stylish tips or a 3-boost chain within 4 s**.
+  - Upgrades and the countryside each gained a follow-up fare. "Earn $150" → **$160**.
+- The stroll's places moved three times:
+  - The Bakery spot (−10.5, −12.5) had the solid west row between it and the pond.
+  - The pond's south shore (−41, −0.8) was in the stream.
+  - Final: roadside (−12, −3.5) and the dry south-east bank (−36.5, −1).
+  - Hopping out within 8 m of the Bakery now completes that step. Walking the last 2 m crossed the cab's door ring and re-entered the cab: a casual run looped there.
+
+### Bugs found by the playthrough
+- **Orbiting a passenger (real game issue, fixed):**
+  - A wobbly thumb at full speed could circle a waiting passenger at 6–9 m and 45–53 km/h forever. The velocity is tangent to the circle, so the M4.7 heading rule never engaged.
+  - The M4.7 spec said "stick/velocity within ~50°", but only velocity had been implemented.
+  - Fix: `Approach.ts` also accepts the **stick direction**, with the same 3 m path-miss check. Game writes it to `driverIntent` each step.
+  - New tests: orbiting at 50 and 54 km/h with the stick held at the passenger is picked up in under 10 s. Both fail without the stick clause.
+  - The drive-past and garage tests now set the stick toward their aim, and all still pass.
+- **Autopilot stuck behind the start cottage:** the autopilot steered straight into it. This was an autopilot weakness, not a game soft-lock. It now swings out sideways, alternating sides, and logs `[bot] slow progress` if the cab moves under 5 m in 20 s.
+
+### Final UI
+- **Objective card:** top-left, with width `min(250px, 100% − 150px)`.
+- **Top-right:** cash plus a ⏸ button.
+- **Pause menu:** Resume, Sound on/off (remembered), and Reset progress, which needs a second tap within 3 s.
+- **Paused** freezes the simulation and objective timers, and silences the engine.
+- **Debug overlay:** hidden; shown with `?debug` or by tapping the cash counter 3 times quickly. It shows fps, mode, speed, drift, input, the active objective timer and completed times. The old long-press reset is gone; use the pause menu.
+- **Spacing:** ride banner moved to 104 px, and the edge-indicator top margin went from 0.66 to 0.6 NDC, so badges stay below the card, cash, pause button and banner.
+- **Checked at 390×844:** intro, driving HUD with the debug overlay, pause menu and shift-complete screen. No overlaps.
+- **Real-time run:** 60 fps on the dev machine.
+
+### Verification
+- `npm run build` passes.
+- `npm test`: 33/33 across 3 files.
+  - Each objective completes exactly on its condition and not before.
+  - Mismatched events are ignored.
+  - The tipped streak resets; stroll places go in order; country, then town.
+  - The 3-boost chain works within 4 s and fails when broken.
+  - Nothing counts during the intro.
+  - An owned upgrade skips the buy step.
+  - A save restores objective, progress, intro flag and stats; corrupt saves are clamped.
+  - Plus the M4 pickup and garage sims, including the new orbit cases.
+- `npm run playthrough`: 6 full runs (3 efficient, 3 casual) on the final tuning, plus one in-repo run. All completed the shift with no page errors.

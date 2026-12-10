@@ -31,6 +31,8 @@ export class DriveFx {
   private graceT = 0;
   private sparkAcc = 0;
   private readonly p = new THREE.Vector3();
+  /** Every drift streak that ends: its length and whether it paid out a boost. */
+  onDriftEnd: ((seconds: number, boosted: boolean) => void) | null = null;
 
   constructor(
     private readonly taxi: Taxi,
@@ -82,7 +84,9 @@ export class DriveFx {
     if (this.graceT < DRIFT_GRACE && driving) return;
     const t = this.driftT;
     this.driftT = 0;
-    if (t < DRIFT_MIN || !driving) return;
+    const boosted = t >= DRIFT_MIN && driving;
+    this.onDriftEnd?.(t, boosted);
+    if (!boosted) return;
     // Reward: 0.6 s at strength 0.6, up to ~0.9 s at 1.2 for long drifts.
     const k = (Math.min(t, DRIFT_MAX) - DRIFT_MIN) / (DRIFT_MAX - DRIFT_MIN);
     taxi.boost(0.5 + 0.5 * k, 0.5 + 0.3 * k); // ≤ +20% top speed for under a second

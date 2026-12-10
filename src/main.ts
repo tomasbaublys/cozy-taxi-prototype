@@ -1,4 +1,5 @@
 import './style.css';
+import './hud.css';
 import { assets } from './core/Assets';
 import { Game } from './core/Game';
 import { sfx } from './core/Sfx';

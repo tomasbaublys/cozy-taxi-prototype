@@ -10,14 +10,16 @@ import { Player } from '../entities/Player';
 import { SkidMarks } from '../entities/SkidMarks';
 import { Taxi } from '../entities/Taxi';
 import { CoreLoop } from '../game/CoreLoop';
+import { driverIntent } from '../game/Approach';
 import { PlayerState } from '../game/PlayerState';
+import { Shift } from '../game/Shift';
 import { DriveFx } from '../game/DriveFx';
 import { WorldFx } from '../game/WorldFx';
 import { ActionButtons } from '../ui/ActionButtons';
 import { DebugHud } from '../ui/DebugHud';
 import { EnterRing } from '../ui/EnterRing';
 import { Joystick } from '../ui/Joystick';
-import { MuteButton } from '../ui/MuteButton';
+import { PauseMenu } from '../ui/PauseMenu';
 
 const MAX_FRAME_DT = 1 / 20;
 const STEP = 1 / 60;
@@ -50,6 +52,8 @@ export class Game {
   private dustAccumulator = 0;
   private readonly world: WorldFx;
   private readonly driveFx: DriveFx;
+  private readonly shift: Shift;
+  private readonly pause: PauseMenu;
 
   constructor(private readonly container: HTMLElement) {
     this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
@@ -73,9 +77,13 @@ export class Game {
     this.buttons = new ActionButtons(container, this.input, this.playerState);
     this.loop = new CoreLoop(this.scene, container, this.taxi, this.playerState, this.arena.colliders);
     this.hud = new DebugHud(container);
-    new MuteButton(container);
+    this.shift = new Shift(container, this.loop, this.playerState, this.player, this.taxi);
+    this.pause = new PauseMenu(container);
+    this.pause.onReset = () => Shift.restart(this.loop);
+    this.loop.cash.onTripleTap = () => this.hud.toggle();
+    this.driveFx.onDriftEnd = (s, boosted) => this.shift.driftEnded(s, boosted);
     this.input.onFirstInput = () => {
-      this.hud.hideHint();
+      this.shift.firstInput();
       sfx.unlock();
     };
     sfx.installAutoUnlock(); // first tap / click / key creates + resumes the AudioContext
@@ -129,6 +137,12 @@ export class Game {
     this.timer.update(time);
     const dt = Math.min(this.timer.getDelta(), MAX_FRAME_DT);
     if (dt <= 0) return;
+    if (this.pause.open || this.shift.paused) {
+      // Paused: world frozen (objective timers too), engine hushed, still drawn behind the menu.
+      sfx.loops(0, 48, 0);
+      this.renderer.render(this.scene, this.cameraRig.camera);
+      return;
+    }
 
     // Sub-step so physics behaves identically at 30/60/120 Hz.
     const steps = Math.max(1, Math.ceil(dt / STEP - 1e-6));
@@ -140,7 +154,11 @@ export class Game {
       const s = this.input.state;
       const move = this.cameraRig.screenToWorld(s.x, s.y);
       this.playerState.update(h, move.x, move.z, action);
+      const steering = this.playerState.acceptsDriveInput;
+      driverIntent.x = steering ? move.x : 0; // stick vector length = magnitude
+      driverIntent.z = steering ? move.z : 0;
       this.loop.step(h, s.magnitude);
+      this.shift.step(h);
 
       // Cab is held (no throttle) while a passenger climbs in/out or an auto-brake runs.
       const cmd = this.playerState.acceptsDriveInput && !this.loop.holdsCab
@@ -167,7 +185,8 @@ export class Game {
     this.enterRing.update(dt, this.cameraRig.camera, this.viewW, this.viewH);
     this.buttons.update();
     this.loop.render(dt, this.cameraRig.camera, this.viewW, this.viewH, driving);
-    this.hud.update(dt, focus.speed, this.taxi.driftAmount, this.input.state.source, this.playerState.mode);
+    this.shift.render(dt, this.cameraRig.camera);
+    this.hud.update(dt, focus.speed, this.taxi.driftAmount, this.input.state.source, this.playerState.mode, this.shift.debugText);
     this.renderer.render(this.scene, this.cameraRig.camera);
   };
 

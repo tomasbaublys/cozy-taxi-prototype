@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { DriveCommand } from '../src/core/DriveController';
 import { clamp, wrapAngle } from '../src/core/MathUtils';
 import { Taxi } from '../src/entities/Taxi';
+import { driverIntent } from '../src/game/Approach';
 import { GARAGE_POS, GarageZone } from '../src/game/GarageZone';
 import type { PlayerState } from '../src/game/PlayerState';
 import { applyUpgrades, emptyLevels } from '../src/game/Upgrades';
@@ -29,6 +30,9 @@ function simulate(start: { x: number; z: number; yaw: number }, aim: { x: number
   const cmd: DriveCommand = { throttle: 1, steer: 0, handbrake: false };
   for (let i = 0; i < 60 * 20; i++) {
     taxi.assist = 0; // RideManager clears it each step when no passenger target is being sought
+    const ad = Math.hypot(aim.x - taxi.position.x, aim.z - taxi.position.z) || 1;
+    driverIntent.x = (aim.x - taxi.position.x) / ad; // thumb held toward `aim`
+    driverIntent.z = (aim.z - taxi.position.z) / ad;
     garage.update(DT, false, 1, true);
     if (garage.open) return { open: true, seconds: i * DT, endKmh: taxi.speed * 3.6 };
     const dx = aim.x - taxi.position.x;

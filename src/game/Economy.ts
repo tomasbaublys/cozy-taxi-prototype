@@ -1,3 +1,4 @@
+import type { ObjectiveSave } from './Objectives';
 import { type Levels, MAX_LEVEL, UPGRADES, type UpgradeId, emptyLevels } from './Upgrades';
 
 const SAVE_KEY = 'cozy-taxi-save-v1';
@@ -5,12 +6,15 @@ const SAVE_KEY = 'cozy-taxi-save-v1';
 interface SaveData {
   cash: number;
   levels: Levels;
+  objectives?: ObjectiveSave | undefined;
 }
 
 /** Cash + upgrade levels with localStorage persistence (failures are non-fatal). */
 export class Economy {
   cash = 0;
   levels: Levels = emptyLevels();
+  /** First-shift progress, stored in the same save (validated by Objectives.restore). */
+  objectives: ObjectiveSave | null = null;
   /** Bumped on every change so UI can re-render cheaply. */
   version = 0;
 
@@ -32,6 +36,7 @@ export class Economy {
           if (typeof v === 'number') this.levels[u.id] = Math.max(0, Math.min(MAX_LEVEL, Math.floor(v)));
         }
       }
+      if (data.objectives && typeof data.objectives === 'object') this.objectives = data.objectives;
       this.version++;
     } catch {
       // Corrupt / blocked storage: start fresh.
@@ -74,16 +79,31 @@ export class Economy {
     return true;
   }
 
+  /** Upgrade levels bought so far (all upgrades together). */
+  get owned(): number {
+    return UPGRADES.reduce((n, u) => n + this.levels[u.id], 0);
+  }
+
+  get allMaxed(): boolean {
+    return this.cheapestNext() === null;
+  }
+
+  saveObjectives(s: ObjectiveSave): void {
+    this.objectives = s;
+    this.changed();
+  }
+
   reset(): void {
     this.cash = 0;
     this.levels = emptyLevels();
+    this.objectives = null;
     this.changed();
   }
 
   private changed(): void {
     this.version++;
     try {
-      localStorage.setItem(SAVE_KEY, JSON.stringify({ cash: this.cash, levels: this.levels } satisfies SaveData));
+      localStorage.setItem(SAVE_KEY, JSON.stringify({ cash: this.cash, levels: this.levels, objectives: this.objectives ?? undefined } satisfies SaveData));
     } catch {
       // Private mode / quota: keep playing without persistence.
     }

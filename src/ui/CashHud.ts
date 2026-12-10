@@ -4,12 +4,10 @@ import { sfx } from '../core/Sfx';
 import type { Economy } from '../game/Economy';
 import type { Payout } from '../game/Tips';
 
-const LONG_PRESS_MS = 1500;
-
 /**
  * Cash counter that ticks toward Economy.cash (up on earnings, down on spending) with
  * floating fare / tip pops, coins flying into the counter and a ride breakdown banner.
- * Hidden test reset: long-press the counter.
+ * Hidden debug toggle: tap the counter three times quickly.
  */
 export class CashHud {
   private readonly pill = document.createElement('div');
@@ -18,9 +16,9 @@ export class CashHud {
   private shown: number;
   /** Counter waits for the first coin to land before ticking up. */
   private tickDelay = 0;
-  private pressTimer = 0;
+  private taps: number[] = [];
   private readonly p = new THREE.Vector3();
-  onReset: (() => void) | null = null;
+  onTripleTap: (() => void) | null = null;
 
   constructor(private readonly parent: HTMLElement, private readonly economy: Economy) {
     this.pill.className = 'cash-hud';
@@ -32,13 +30,15 @@ export class CashHud {
     this.banner.className = 'ride-banner';
     parent.append(this.pill, this.banner);
 
-    const cancel = (): void => window.clearTimeout(this.pressTimer);
     this.pill.addEventListener('pointerdown', (e) => {
       e.stopPropagation();
-      cancel();
-      this.pressTimer = window.setTimeout(() => this.onReset?.(), LONG_PRESS_MS);
+      const now = performance.now();
+      this.taps = [...this.taps.filter((t) => now - t < 900), now];
+      if (this.taps.length >= 3) {
+        this.taps = [];
+        this.onTripleTap?.();
+      }
     });
-    for (const ev of ['pointerup', 'pointerleave', 'pointercancel'] as const) this.pill.addEventListener(ev, cancel);
   }
 
   /** Short message banner under the counter. */
