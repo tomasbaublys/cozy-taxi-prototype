@@ -317,3 +317,14 @@ Rides completed, but the cab tended to circle the target instead of driving in. 
   - `tsc` and `vite build` pass; 5/5 tests pass.
   - The ride bot still completes every pickup (5 rides, 9–15 s of driving each).
   - The fallback with GLBs blocked ran with no errors.
+
+### M4.8: Taxi edge indicator on foot + fresh-save first fare
+- **Taxi badge:** on foot, a 🚕 edge indicator (same component as the others, with a butter `taxi` variant) points to the cab whenever it is off-screen (`RouteArrow.onScreen`). Ride and garage indicators stay driving-only.
+- **First passenger:**
+  - The hand-placed first fare next to the cab now only appears on a fresh save: `Economy.isFresh` means $0 and no upgrades.
+  - Any existing save sets `RideManager.firstRide = false`. The first fare then spawns at a normal stop (`pickSpot`, at least `MIN_PICKUP_DIST` from the cab), so the player can go to the garage first.
+- **Verification:**
+  - Build OK; tests 5/5 pass.
+  - Pixel 7 Playwright, fresh save: `firstRide` is true, and with the cab nearby no badge shows. After moving the cab 40 m away, the `taxi:🚕` badge is visible.
+  - With a saved $120, `firstRide` is false.
+  - No console errors.

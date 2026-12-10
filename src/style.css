@@ -127,6 +127,8 @@ body { display: flex; align-items: center; justify-content: center; }
   transform-origin: 9px 11px;
 }
 .edge-ind[data-variant='dropoff'] .edge-arrow { border-left-color: #4fd1b5; }
+.edge-ind[data-variant='taxi'] .edge-icon { box-shadow: 0 0 0 4px #e0a82e, 0 6px 12px rgba(60, 40, 20, 0.3); }
+.edge-ind[data-variant='taxi'] .edge-arrow { border-left-color: #e0a82e; }
 @keyframes edge-pulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.1); } }
 
 /* --- M3b: tips, garage panel --- */

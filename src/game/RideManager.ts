@@ -58,7 +58,7 @@ export class RideManager {
 
   private timer = 0;
   private braking = false;
-  private firstRide = true;
+  /** Hand-placed first fare beside the cab (CoreLoop: fresh saves only). */ firstRide = true;
   private pickup: Spot | null = null;
   private dest: Spot | null = null;
   private lastDest = -1;

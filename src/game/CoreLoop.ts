@@ -36,6 +36,8 @@ export class CoreLoop {
   private readonly edge: EdgeIndicator;
   /** Small secondary badge: garage is affordable but not the main target. */
   private readonly garageBadge: EdgeIndicator;
+  /** On foot: points back to the cab when it's off-screen. */
+  private readonly taxiBadge: EdgeIndicator;
   /** Set on drop-off when an upgrade is affordable; cleared on next pickup or garage visit. */
   private garageNudge = false;
   private readonly scratch = new THREE.Vector3();
@@ -56,10 +58,13 @@ export class CoreLoop {
     this.ride = new RideManager(this.passenger, taxi, player, colliders, this.pickupBeacon, this.destBeacon);
     this.garageZone = new GarageZone(taxi, player);
     this.applyLevels();
+    // Hand-placed first fare next to the cab only on a fresh save; otherwise a normal stop (garage first is fine).
+    this.ride.firstRide = this.economy.isFresh;
 
     this.rideRing = new ProgressRing(container);
     this.garageBadge = new EdgeIndicator(container, 'edge-small');
     this.edge = new EdgeIndicator(container);
+    this.taxiBadge = new EdgeIndicator(container);
     this.cash = new CashHud(container, this.economy);
     this.panel = new UpgradePanel(container, this.economy);
 
@@ -122,6 +127,8 @@ export class CoreLoop {
     // Garage affordable but not the main target: small badge only, when the garage is off-screen.
     const badge = driving && !toGarage && this.economy.canAffordAny() && !RouteArrow.onScreen(GARAGE_POS, camera, this.scratch);
     this.garageBadge.update(badge, GARAGE_POS, '🔧', 'garage', camera, w, h);
+    const taxiOff = !driving && !RouteArrow.onScreen(this.taxi.position, camera, this.scratch);
+    this.taxiBadge.update(taxiOff, this.taxi.position, '🚕', 'taxi', camera, w, h);
     this.rideRing.update(
       ride.ringVisible, ride.progress, !ride.filling, pickup ? '🙋' : '🏁', pickup ? 'pickup' : 'dropoff',
       ride.ringAnchor(this.ringPos), camera, w, h,

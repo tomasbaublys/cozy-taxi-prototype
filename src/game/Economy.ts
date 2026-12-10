@@ -14,6 +14,11 @@ export class Economy {
   /** Bumped on every change so UI can re-render cheaply. */
   version = 0;
 
+  /** No cash and no upgrades yet: a brand-new player. */
+  get isFresh(): boolean {
+    return this.cash === 0 && UPGRADES.every((u) => this.levels[u.id] === 0);
+  }
+
   load(): void {
     try {
       const raw = localStorage.getItem(SAVE_KEY);
