@@ -5,7 +5,7 @@ const MARGIN_X = 0.86;
 const MARGIN_TOP = 0.6; // stays below the objective card, cash, pause button and ride banner
 const MARGIN_BOTTOM = 0.84;
 /** HUD elements a badge (and its name label) must never cover. */
-const AVOID = '.action-btn.show, .obj-card.show, .pause-btn, .cash-hud';
+const AVOID = '.action-btn.show, .obj-card.show, .pause-btn, .cash-hud, .sound-hint.show, .speedo.show';
 const GAP = 8;
 
 interface Box { l: number; t: number; r: number; b: number }
@@ -22,6 +22,10 @@ function obstacles(parent: HTMLElement): Box[] {
     return { l: r.left - o.left - GAP, t: r.top - o.top - GAP, r: r.right - o.left + GAP, b: r.bottom - o.top + GAP };
   }).filter((b) => b.r > b.l + GAP * 2);
   return avoidCache;
+}
+/** Distance as the label shows it: 5 m steps up close, 10 m steps further out. */
+export function roundDistance(m: number): number {
+  return m < 100 ? Math.max(5, Math.round(m / 5) * 5) : Math.round(m / 10) * 10;
 }
 const hits = (a: Box, b: Box): boolean => a.l < b.r && a.r > b.l && a.t < b.b && a.b > b.t;
 
@@ -48,7 +52,7 @@ export class EdgeIndicator {
     parent.appendChild(this.el);
   }
 
-  update(show: boolean, target: THREE.Vector3, icon: IconName, variant: string, camera: THREE.Camera, w: number, h: number, label = ''): void {
+  update(show: boolean, target: THREE.Vector3, icon: IconName, variant: string, camera: THREE.Camera, w: number, h: number, label = '', from?: THREE.Vector3): void {
     if (show !== this.visible) {
       this.visible = show;
       this.el.classList.toggle('visible', show);
@@ -58,6 +62,7 @@ export class EdgeIndicator {
       this.iconName = icon;
       this.icon.innerHTML = svgIcon(icon);
     }
+    if (label && from) label = `${label} · ${roundDistance(Math.hypot(target.x - from.x, target.z - from.z))} m`;
     if (this.labelText !== label) {
       this.labelText = label;
       this.label.textContent = label;

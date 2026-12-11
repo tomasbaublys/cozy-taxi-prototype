@@ -18,6 +18,8 @@ import { Weather } from '../game/Weather';
 import { WorldFx } from '../game/WorldFx';
 import { ActionButtons } from '../ui/ActionButtons';
 import { DebugHud } from '../ui/DebugHud';
+import { SoundHint } from '../ui/SoundHint';
+import { Speedometer } from '../ui/Speedometer';
 import { EnterRing } from '../ui/EnterRing';
 import { Joystick } from '../ui/Joystick';
 import { PauseMenu } from '../ui/PauseMenu';
@@ -56,6 +58,8 @@ export class Game {
   private readonly driveFx: DriveFx;
   private readonly shift: Shift;
   private readonly pause: PauseMenu;
+  private readonly speedo: Speedometer;
+  private readonly soundHint: SoundHint;
 
   constructor(private readonly container: HTMLElement) {
     this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
@@ -83,6 +87,8 @@ export class Game {
     this.hud = new DebugHud(container);
     this.shift = new Shift(container, this.loop, this.playerState, this.player, this.taxi);
     this.pause = new PauseMenu(container);
+    this.speedo = new Speedometer(container);
+    this.soundHint = new SoundHint(container);
     this.pause.onReset = () => Shift.restart(this.loop);
     if (import.meta.env.DEV) this.loop.cash.onTripleTap = () => this.hud.toggle();
     this.driveFx.onDriftEnd = (s, boosted) => this.shift.driftEnded(s, boosted);
@@ -192,7 +198,9 @@ export class Game {
     this.joystick.update();
     this.enterRing.update(dt, this.cameraRig.camera, this.viewW, this.viewH);
     this.buttons.update();
-    this.loop.render(dt, this.cameraRig.camera, this.viewW, this.viewH, driving);
+    this.loop.render(dt, this.cameraRig.camera, this.viewW, this.viewH, driving, focus.position);
+    this.speedo.update(dt, driving, Math.abs(this.taxi.forwardSpeed), this.taxi.topSpeed, this.taxi.boosting);
+    this.soundHint.update(dt);
     this.shift.render(dt, this.cameraRig.camera);
     this.hud.update(dt, focus.speed, this.taxi.driftAmount, this.input.state.source, this.playerState.mode, this.shift.debugText);
     this.renderer.render(this.scene, this.cameraRig.camera);

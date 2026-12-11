@@ -775,3 +775,12 @@ Fresh save, boarded cab parked just south of the Café stop.
 - **Production build:** the debug overlay (`?debug`, triple-tap on cash) and the `__game`/`__sfx` window handles are dev-only. The assignment PDF is gitignored and was never committed.
 - **CI:** `.github/workflows/deploy.yml` runs `npm ci` → `npm test` → `npm run build` → configure-pages / upload-pages-artifact / deploy-pages on every push to `main`.
 - **Verification:** `npm test` 33/33. `npm run build` passes. `npm run preview` checked headless at 390×844: all 6 `.glb` files and the font returned 200 under `/cozy-taxi-prototype/`, the town rendered, and `?debug` showed no overlay.
+
+## Final cleanup: audio unlock, badge distance, speedometer
+- **Mobile audio:** the unlock listeners (`pointerup`, `touchend`, `click`, `keydown`, `mousedown`) now stay installed and retry `resume()` on every tap while the context isn't running. This also covers iOS suspending or interrupting it later, e.g. after an app switch. A silent buffer is played on the first unlock and on every retry. If audio is still blocked 1 s after the first gesture, a "Tap for sound" pill shows beside the pause button (`SoundHint.ts`). Checked headless by forcing the blocked state: the pill shows, and one tap → `running` → pill hides.
+- **Edge badge:** the label adds the distance from the cab, or from the player on foot ("Café · 85 m"), in 5 m steps under 100 m and 10 m steps beyond. Text and width are only recomputed when the rounded value changes. Size and colours are unchanged.
+- **Speedometer (`Speedometer.ts`):** a 78 px round gauge, bottom left, shown only while driving. It has a 240° arc, km/h in Fredoka, and a tick at the Engine top speed. The dial runs to 1.2× that, and the arc turns orange in the boost zone. It glows while `taxi.boosting`. It's added to the edge-badge avoid list.
+- **Reverted idea:** showing the gauge as soon as you're driving. The intro's bottom hint line covered it, so it's now hidden with CSS while `.intro-line` is showing (~3 s).
+- **CI:** checkout@v7, setup-node@v7, configure-pages@v6, upload-pages-artifact@v5 and deploy-pages@v5 all run on Node 24, so there are no Node 20 deprecation warnings.
+- **Timings:** 6 + 6 fresh playthroughs on the final build.
+- **Verification:** `npm test` 33/33. `npm run build` passes. 390×844 screenshots: gauge, badge "Mill · 85 m", boost glow, sound pill.

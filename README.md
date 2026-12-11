@@ -19,6 +19,10 @@ A cosy low-poly taxi game. Walk to your cab, pick up passengers, follow the 3D a
 | Get in / out | Stand by the cab until the ring fills / tap **EXIT** | E |
 | Pause | ⏸ button under the cash (sound, reset progress, resume) | same |
 
+While driving, the gauge (bottom left) shows km/h. Its tick marks your Engine upgrade's top speed, and it glows during a drift boost. The badge at the screen edge names the next stop and how far away it is.
+
+**Sound:** the iPhone silent switch mutes web audio, so flip it off to hear the game. If the browser still blocks audio, a "Tap for sound" pill appears next to the pause button.
+
 ## Run locally
 
 Requires Node LTS (20.19+ or 22.12+).
@@ -35,25 +39,25 @@ In dev only, `?debug` or tapping the cash counter 3 times shows the fps and obje
 
 ## Measured timings
 
-`npm run playthrough` (with `npm run dev` running) plays a fresh save end to end with a touch-style autopilot that only uses the stick, DRIFT, EXIT and upgrade buttons. Medians of 6 runs; `PROFILE=casual` is a slower, wobblier thumb.
+`npm run playthrough` (with `npm run dev` running) plays a fresh save end to end with a touch-style autopilot that only uses the stick, DRIFT, EXIT and the upgrade buttons. `PROFILE=casual` is a slower, wobblier thumb. Both columns come from the same latest batch (final build): medians of 6 runs per profile.
 
 | | Casual | Efficient |
 |---|---|---|
-| First input | 3.8 s | 2.5 s |
-| Intro (load → first passenger in view) | 8.2 s | 5.6 s |
-| 1. First fares (2) | 52 s | 43 s |
-| 2. Earn $10 in tips | 71 s | 54 s |
-| 3. 4 drift boosts | 52 s | 60 s |
-| 4. 2 tipped rides in a row | 62 s | 55 s |
-| 5. First upgrade + Hospital + 1 fare | 62 s | 56 s |
-| 6. Bakery → feed the ducks → back | 31 s | 33 s |
-| 7. Countryside & back | 54 s | 49 s |
-| 8. 2 Stylish! tips | 64 s | 60 s |
-| 9. Earn $150 | 72 s | 67 s |
-| 10. Second upgrade + Post Office parcel + 1 fare | 67 s | 54 s |
-| **Total shift** | **10:05** | **9:01** |
+| First input | 3.8 s | 2.3 s |
+| Intro (load → first passenger in view) | 8.2 s | 5.4 s |
+| 1. First fares (2) | 48 s | 46 s |
+| 2. Earn $10 in tips | 65 s | 66 s |
+| 3. 4 drift boosts | 75 s | 63 s |
+| 4. 2 tipped rides in a row | 52 s | 54 s |
+| 5. First upgrade + Hospital + 1 fare | 69 s | 58 s |
+| 6. Bakery → feed the ducks → back | 32 s | 24 s |
+| 7. Countryside & back | 62 s | 52 s |
+| 8. 2 Stylish! tips | 67 s | 64 s |
+| 9. Earn $150 | 66 s | 55 s |
+| 10. Second upgrade + Post Office parcel + 1 fare | 65 s | 61 s |
+| **Total shift** | **10:21** | **9:14** |
 
-Casual is the latest run (after the look pass); efficient is from the final tuning pass. Ranges and tuning history: [AI_WORKFLOW.md](AI_WORKFLOW.md#look-fixes).
+Tuning history: [AI_WORKFLOW.md](AI_WORKFLOW.md).
 
 ## Tech overview
 
@@ -65,9 +69,9 @@ Casual is the latest run (after the look pass); efficient is from the final tuni
 
 ## Known limitations
 
-- Timings come from a scripted autopilot; real first-time players on real phones are not measured yet (planned M6).
-- 60 FPS is verified on desktop and in mobile emulation, not yet on a range of real phones.
-- On iPhone the hardware silent switch mutes WebAudio.
+- Tested on a real phone: iPhone 17 Pro (Chrome and Safari) — everything runs smoothly, controls responsive, full shift playable with no stuck states.
+- The objective timings come from a scripted autopilot; real first-time players will be somewhat slower.
+- The iPhone silent switch mutes web audio.
 - One save slot; clearing site data resets progress (or use Pause → Reset).
 - The JS bundle is ~800 KB (~220 KB gzip), mostly Three.js.
 

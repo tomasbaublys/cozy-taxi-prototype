@@ -171,7 +171,7 @@ export class CoreLoop {
   }
 
   /** Per-frame visuals + HUD. */
-  render(dt: number, camera: THREE.Camera, w: number, h: number, driving: boolean): void {
+  render(dt: number, camera: THREE.Camera, w: number, h: number, driving: boolean, from: THREE.Vector3): void {
     this.camera = camera;
     this.viewW = w;
     this.viewH = h;
@@ -188,7 +188,7 @@ export class CoreLoop {
     const icon: IconName = toGarage ? 'wrench' : toPlace || placeOnFoot ? this.placeIcon : pickup ? 'hail' : 'flag';
     const label = toGarage ? 'Garage' : toPlace || placeOnFoot ? this.placeName : pickup ? ride.pickupName : ride.destName;
     this.edge.update((driving && target !== null && this.routeArrow.targetOffScreen) || placeOnFoot,
-      (placeOnFoot ? this.place : target) ?? GARAGE_POS, icon, variant, camera, w, h, label);
+      (placeOnFoot ? this.place : target) ?? GARAGE_POS, icon, variant, camera, w, h, label, from);
     if (this.place) this.placeBeacon.place(this.place.x, this.place.z);
     this.placeBeacon.setVisible(this.place !== null);
     this.placeBeacon.update(dt, false, !toPlace && driving);

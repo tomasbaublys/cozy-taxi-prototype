@@ -7,6 +7,9 @@ export type SfxName = 'door' | 'pop' | 'pickup' | 'coin' | 'buy' | 'cluck' | 'ru
 
 type Listener = (name: SfxName, volume: number) => void;
 
+const audioCtor = (): typeof AudioContext | undefined =>
+  window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+
 class Sfx {
   private ctx: AudioContext | null = null;
   private noiseBuf: AudioBuffer | null = null;
@@ -17,42 +20,56 @@ class Sfx {
   private readonly listeners: Listener[] = [];
   muted = false;
 
+  /** A user gesture has happened (so audio is allowed to start). */
+  private gestured = false;
+  private gestureAt = 0;
+  private primed = false;
+
   /**
    * Creates / resumes the AudioContext, but only inside a real user activation (otherwise browsers
    * log the autoplay warning and leave it suspended). Safe to call from any input handler.
    */
   unlock(): void {
     if (this.ctx?.state === 'running') return;
+    if (!this.gestured) { this.gestured = true; this.gestureAt = performance.now(); }
     const activation = (navigator as Navigator & { userActivation?: { isActive: boolean } }).userActivation;
     if (activation && !activation.isActive) return;
     if (!this.ctx) {
-      const Ctor = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+      const Ctor = audioCtor();
       if (!Ctor) return;
       this.ctx = new Ctor();
     }
-    void this.ctx.resume();
-    // iOS Safari: playing a 1-sample silent buffer inside the gesture fully unlocks output.
-    const src = this.ctx.createBufferSource();
-    src.buffer = this.ctx.createBuffer(1, 1, 22050);
-    src.connect(this.ctx.destination);
-    src.start(0);
+    void this.ctx.resume().catch(() => undefined);
+    // iOS Safari: a 1-sample silent buffer inside the first gesture fully unlocks output.
+    if (!this.primed || this.ctx.state !== 'running') {
+      this.primed = true;
+      const src = this.ctx.createBufferSource();
+      src.buffer = this.ctx.createBuffer(1, 1, 22050);
+      src.connect(this.ctx.destination);
+      src.start(0);
+    }
   }
 
   /**
-   * Unlock on the first activation-granting event (a touch's pointerup / touchend, a click, a key).
-   * pointerdown from a finger does NOT grant activation, so it can't be relied on alone.
-   * Listeners stay until the context is actually running.
+   * Retry the unlock on every activation-granting event (a touch's pointerup / touchend, a click, a
+   * key) until the context runs. pointerdown from a finger does NOT grant activation. Listeners stay
+   * installed (a cheap state check once running) so a context iOS suspends or interrupts later, e.g.
+   * after a call or app switch, is resumed by the next tap.
    */
   installAutoUnlock(): void {
-    const events = ['pointerup', 'touchend', 'click', 'keydown', 'mousedown'] as const;
-    const handler = (): void => {
-      this.unlock();
-      if (this.ctx?.state === 'running') for (const e of events) window.removeEventListener(e, handler, true);
-      else void this.ctx?.resume().then(() => {
-        if (this.ctx?.state === 'running') for (const e of events) window.removeEventListener(e, handler, true);
-      });
-    };
-    for (const e of events) window.addEventListener(e, handler, { capture: true, passive: true });
+    const handler = (): void => { if (this.ctx?.state !== 'running') this.unlock(); };
+    for (const e of ['pointerup', 'touchend', 'click', 'keydown', 'mousedown']) {
+      window.addEventListener(e, handler, { capture: true, passive: true });
+    }
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden && this.ctx && this.ctx.state !== 'running') void this.ctx.resume().catch(() => undefined);
+    });
+  }
+
+  /** Sound is wanted but still blocked ~1 s after the first gesture (show a "tap for sound" hint). */
+  get needsTap(): boolean {
+    if (this.muted || !this.gestured || !audioCtor()) return false;
+    return this.ctx?.state !== 'running' && performance.now() - this.gestureAt > 1000;
   }
 
   on(listener: Listener): void {
