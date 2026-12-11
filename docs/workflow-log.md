@@ -783,3 +783,12 @@ Fresh save, boarded cab parked just south of the Café stop.
 - **CI:** checkout@v7, setup-node@v7, configure-pages@v6, upload-pages-artifact@v5 and deploy-pages@v5 all run on Node 24, so there are no Node 20 deprecation warnings.
 - **Timings:** 6 + 6 fresh playthroughs on the final build.
 - **Verification:** `npm test` 33/33. `npm run build` passes. 390×844 screenshots: gauge, badge "Mill · 85 m", boost glow, sound pill.
+
+## iPhone sound fix
+- **Report:** no sound at all on iPhone.
+- **Causes addressed:**
+  - The iOS ringer (silent) switch mutes Web Audio. `navigator.audioSession.type = 'playback'` is set in the first tap (iOS 17+).
+  - Some iOS browsers (Chrome's WKWebView) may not expose `audioSession`, so on iOS a looping silent `<audio>` element is also started from the tap (`IosAudio.ts`). It is paused while the page is hidden and restarted on the next tap.
+  - Unlock calls made from tap or click events no longer require `navigator.userActivation.isActive`, which iOS may report as false after a drag.
+- **Check:** turning Sound back on in the pause menu plays a chime.
+- **Verification:** WebKit with iPhone emulation: after one tap the context is `running`, the session type is `playback` and the silent loop is playing; mute/unmute ran with no errors. `npm test` passes 33/33 and the build passes. Still to confirm on a real iPhone.

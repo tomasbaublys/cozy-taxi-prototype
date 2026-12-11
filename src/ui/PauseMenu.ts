@@ -41,6 +41,7 @@ export class PauseMenu {
       sfx.unlock(true);
       sfx.muted = !sfx.muted;
       localStorage.setItem(MUTE_KEY, sfx.muted ? '1' : '0');
+      if (!sfx.muted) sfx.play('chime'); // instant check that sound works
       this.render();
     });
     this.resetBtn.addEventListener('click', () => {

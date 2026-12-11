@@ -1,3 +1,5 @@
+import { kickIosAudio } from './IosAudio';
+
 /**
  * Sound hook placeholder. Game code calls `sfx.play('door')`; for now a tiny
  * synthesized WebAudio blip stands in so timing can be judged by ear. Real
@@ -41,6 +43,7 @@ class Sfx {
     if (session && session.type !== 'playback') {
       try { session.type = 'playback'; } catch { /* older WebKit: keep the default */ }
     }
+    if (fromGesture) kickIosAudio();
     if (!this.ctx) {
       const Ctor = audioCtor();
       if (!Ctor) return;
@@ -64,7 +67,10 @@ class Sfx {
    * after a call or app switch, is resumed by the next tap.
    */
   installAutoUnlock(): void {
-    const handler = (): void => { if (this.ctx?.state !== 'running') this.unlock(true); };
+    const handler = (): void => {
+      if (this.ctx?.state !== 'running') this.unlock(true);
+      else if (!this.muted) kickIosAudio(); // restart the iOS loop after the page was hidden
+    };
     for (const e of ['pointerup', 'touchend', 'click', 'keydown', 'mousedown']) {
       window.addEventListener(e, handler, { capture: true, passive: true });
     }
