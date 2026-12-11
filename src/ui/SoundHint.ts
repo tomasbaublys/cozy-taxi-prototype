@@ -14,7 +14,7 @@ export class SoundHint {
     this.el.innerHTML = `${icon('sound')} Tap for sound`;
     this.el.setAttribute(UI_ATTR, '');
     this.el.addEventListener('pointerdown', (e) => e.stopPropagation());
-    this.el.addEventListener('click', () => sfx.unlock());
+    this.el.addEventListener('click', () => sfx.unlock(true));
     parent.append(this.el);
   }
 

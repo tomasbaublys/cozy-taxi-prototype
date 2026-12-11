@@ -26,14 +26,21 @@ class Sfx {
   private primed = false;
 
   /**
-   * Creates / resumes the AudioContext, but only inside a real user activation (otherwise browsers
-   * log the autoplay warning and leave it suspended). Safe to call from any input handler.
+   * Creates / resumes the AudioContext. From arbitrary code it waits for a real user activation
+   * (otherwise browsers log the autoplay warning); `fromGesture` callers are themselves an
+   * activation-granting event (tap end, click, key) and skip that check: after a drag, iOS WebKit
+   * may report `isActive` false even though the touchend still unlocks audio.
    */
-  unlock(): void {
+  unlock(fromGesture = false): void {
     if (this.ctx?.state === 'running') return;
     if (!this.gestured) { this.gestured = true; this.gestureAt = performance.now(); }
     const activation = (navigator as Navigator & { userActivation?: { isActive: boolean } }).userActivation;
-    if (activation && !activation.isActive) return;
+    if (!fromGesture && activation && !activation.isActive) return;
+    // iOS 17+: 'playback' keeps game sound on even when the ringer (silent) switch is on.
+    const session = (navigator as Navigator & { audioSession?: { type: string } }).audioSession;
+    if (session && session.type !== 'playback') {
+      try { session.type = 'playback'; } catch { /* older WebKit: keep the default */ }
+    }
     if (!this.ctx) {
       const Ctor = audioCtor();
       if (!Ctor) return;
@@ -57,7 +64,7 @@ class Sfx {
    * after a call or app switch, is resumed by the next tap.
    */
   installAutoUnlock(): void {
-    const handler = (): void => { if (this.ctx?.state !== 'running') this.unlock(); };
+    const handler = (): void => { if (this.ctx?.state !== 'running') this.unlock(true); };
     for (const e of ['pointerup', 'touchend', 'click', 'keydown', 'mousedown']) {
       window.addEventListener(e, handler, { capture: true, passive: true });
     }

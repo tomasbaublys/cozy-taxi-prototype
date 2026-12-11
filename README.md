@@ -77,7 +77,7 @@ Claude Code wrote the code one milestone at a time, under the rules in [CLAUDE.m
 | Get in / out | Wait by the door / tap **EXIT** | E |
 | Pause | ⏸ under the cash (sound, reset, resume) | same |
 
-The iPhone silent switch mutes web audio. If the browser blocks sound, a "Tap for sound" pill appears by the pause button.
+Sound also plays with the iPhone silent switch on (iOS 17+). If the browser blocks sound, a "Tap for sound" pill appears by the pause button.
 
 ## Run locally
 

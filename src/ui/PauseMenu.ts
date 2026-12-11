@@ -38,7 +38,7 @@ export class PauseMenu {
     this.btn.addEventListener('click', () => this.setOpen(true));
     resume.addEventListener('click', () => this.setOpen(false));
     this.soundBtn.addEventListener('click', () => {
-      sfx.unlock();
+      sfx.unlock(true);
       sfx.muted = !sfx.muted;
       localStorage.setItem(MUTE_KEY, sfx.muted ? '1' : '0');
       this.render();
