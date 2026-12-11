@@ -13,18 +13,18 @@ A cosy low-poly taxi game for the phone: walk to your cab, pick up passengers ar
 
 ## Brief → implementation
 
-| Requirement | How it's done | |
-|---|---|---|
-| Enter / exit the cab with a progress cue; exit only when stopped | Stand by the driver door: a ring fills in 0.7 s. EXIT appears below ~10 km/h and brakes the cab to a stop before you step out. | ✅ |
-| Earn money from rides | A passenger waits at a named stop → stop beside them and a ring fills → a 3D arrow and an edge badge with distance guide you → stop at the destination → fare + tip, with coins flying to the cash counter. | ✅ |
-| Arcade feel: easy to pick up, fun to master | Point-to-steer driving with assisted stops; drifts that end in a speed boost; Engine and Tires upgrades that raise top speed and grip. | ✅ |
-| 5–10 objectives of 30–90 s that teach the loop | 10 sequenced objectives, one card at a time, saved between sessions. Casual medians 32–75 s each ([table below](#intro--objectives)). | ✅ |
-| Intro: first input ≤ 15 s, intro ≤ 60 s | First input at 2–4 s; intro (load → first passenger on screen) 5–8 s. | ✅ |
-| Casual, cosy design | Warm palette, rounded Fredoka UI, a gentle music loop, gardens, ponds, hens and ducks, drizzle and drifting leaves; no fail states. | ✅ |
-| Intuitive, touch-first controls | Drag anywhere to walk or drive; two buttons (DRIFT, EXIT); stopping at pickups, drop-offs and the garage is assisted. | ✅ |
-| Mobile portrait, web | 9:16 layout first, also plays on desktop; static Vite build on GitHub Pages. | ✅ |
-| Tools: Claude Code + Blender MCP | All code, tests and commits by Claude Code; all models built from Python scripts through Blender MCP. See [AI_WORKFLOW.md](AI_WORKFLOW.md). | ✅ |
-| Git repository | https://github.com/tomasbaublys/cozy-taxi-prototype (one commit per milestone or fix pass) | ✅ |
+| Requirement | How it's done |
+|---|---|
+| Enter / exit the cab with a progress cue; exit only when stopped | Stand by the driver door: a ring fills in 0.7 s. EXIT appears below ~10 km/h and brakes the cab to a stop before you step out. |
+| Earn money from rides | A passenger waits at a named stop → stop beside them and a ring fills → a 3D arrow and an edge badge with distance guide you → stop at the destination → fare + tip, with coins flying to the cash counter. |
+| Arcade feel: easy to pick up, fun to master | Point-to-steer driving with assisted stops; drifts that end in a speed boost; Engine and Tires upgrades that raise top speed and grip. |
+| 5–10 objectives of 30–90 s that teach the loop | 10 sequenced objectives, one card at a time, saved between sessions. Casual medians 32–75 s each ([table below](#intro--objectives)). |
+| Intro: first input ≤ 15 s, intro ≤ 60 s | First input at 2–4 s; intro (load → first passenger on screen) 5–8 s. |
+| Casual, cosy design | Warm palette, rounded Fredoka UI, a gentle music loop, gardens, ponds, hens and ducks, drizzle and drifting leaves; no fail states. |
+| Intuitive, touch-first controls | Drag anywhere to walk or drive; two buttons (DRIFT, EXIT); stopping at pickups, drop-offs and the garage is assisted. |
+| Mobile portrait, web | 9:16 layout first, also plays on desktop; static Vite build on GitHub Pages. |
+| Tools: Claude Code + Blender MCP | All code, tests and commits by Claude Code; all models built from Python scripts through Blender MCP. See [AI_WORKFLOW.md](AI_WORKFLOW.md). |
+| Git repository | https://github.com/tomasbaublys/cozy-taxi-prototype (one commit per milestone or fix pass) |
 
 ## Feel
 
