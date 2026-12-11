@@ -1,10 +1,10 @@
-/** Dev overlay (fps / mode / speed / drift / input + objective timings). Hidden unless ?debug or toggled. */
+/** Dev overlay (fps / mode / speed / drift / input + objective timings). Dev builds only: hidden unless ?debug or toggled. */
 export class DebugHud {
   private readonly hud = document.createElement('div');
   private frames = 0;
   private acc = 0;
   private fps = 60;
-  private visible = new URLSearchParams(location.search).has('debug');
+  private visible = import.meta.env.DEV && new URLSearchParams(location.search).has('debug');
 
   constructor(parent: HTMLElement) {
     this.hud.className = 'hud';
@@ -13,6 +13,7 @@ export class DebugHud {
   }
 
   toggle(): void {
+    if (!import.meta.env.DEV) return;
     this.visible = !this.visible;
     this.hud.hidden = !this.visible;
   }

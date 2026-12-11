@@ -768,3 +768,10 @@ Fresh save, boarded cab parked just south of the Café stop.
 ### Verification
 - `npm run build` passes; `npm test`: 33/33.
 - Phone and desktop in a gust: 60 fps. Leaves add 1 instanced draw (wind) + 1 (kicked leaves).
+
+## Delivery: GitHub Pages
+- **Base path:** `vite.config.ts` uses `/cozy-taxi-prototype/` for `build` and `preview`, `/` for dev. Models load via `import.meta.env.BASE_URL`, fonts are bundled by Vite, and audio is synthesised, so no asset paths needed changing.
+- **Reverted idea:** a base keyed only on `command === 'build'`. `vite preview` runs as `serve`, so the preview 404'd the JS bundle. Fixed with `isPreview`.
+- **Production build:** the debug overlay (`?debug`, triple-tap on cash) and the `__game`/`__sfx` window handles are dev-only. The assignment PDF is gitignored and was never committed.
+- **CI:** `.github/workflows/deploy.yml` runs `npm ci` → `npm test` → `npm run build` → configure-pages / upload-pages-artifact / deploy-pages on every push to `main`.
+- **Verification:** `npm test` 33/33. `npm run build` passes. `npm run preview` checked headless at 390×844: all 6 `.glb` files and the font returned 200 under `/cozy-taxi-prototype/`, the town rendered, and `?debug` showed no overlay.

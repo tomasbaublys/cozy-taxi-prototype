@@ -84,7 +84,7 @@ export class Game {
     this.shift = new Shift(container, this.loop, this.playerState, this.player, this.taxi);
     this.pause = new PauseMenu(container);
     this.pause.onReset = () => Shift.restart(this.loop);
-    this.loop.cash.onTripleTap = () => this.hud.toggle();
+    if (import.meta.env.DEV) this.loop.cash.onTripleTap = () => this.hud.toggle();
     this.driveFx.onDriftEnd = (s, boosted) => this.shift.driftEnded(s, boosted);
     this.input.onFirstInput = () => {
       this.shift.firstInput();

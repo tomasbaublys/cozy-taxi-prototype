@@ -1,55 +1,74 @@
 # Cozy Taxi: core-loop prototype
 
-A cosy low-poly taxi game for mobile portrait (also playable on desktop). Vite, TypeScript and Three.js, with custom arcade physics.
+**▶ Play: https://tomasbaublys.github.io/cozy-taxi-prototype/ — best on a phone, portrait**
+
+A cosy low-poly taxi game. Walk to your cab, pick up passengers, follow the 3D arrow, earn fares and tips, and spend them on upgrades across a 10-objective first shift.
+
+<p>
+  <img src="docs/look/after-phone-start.jpg" width="240" alt="Intro: title card over the town" />
+  <img src="docs/look/after-phone-square.jpg" width="240" alt="Driving through the cobbled town square" />
+  <img src="docs/look/after-phone-country.jpg" width="240" alt="Countryside ring road by the Farm" />
+</p>
+
+## Controls
+
+| | Phone | Desktop |
+|---|---|---|
+| Walk / drive | Drag anywhere (the cab heads where you drag) | WASD / arrow keys |
+| Drift | Hold **DRIFT** in turns (release for a boost) | Space |
+| Get in / out | Stand by the cab until the ring fills / tap **EXIT** | E |
+| Pause | ⏸ button under the cash (sound, reset progress, resume) | same |
+
+## Run locally
+
+Requires Node LTS (20.19+ or 22.12+).
 
 ```bash
 npm install
-npm run dev          # http://localhost:5173 (on a phone: use the --host URL)
-npm test             # headless tests (objectives, pickup / garage assist)
-npm run build
+npm run dev          # http://localhost:5173 (the network URL works on a phone)
+npm test             # headless tests
+npm run build        # production build to dist/ (base /cozy-taxi-prototype/)
+npm run preview      # serve the build at http://localhost:4173/cozy-taxi-prototype/
 ```
 
-**Controls**
-- **Touch:** drag anywhere to walk or drive (the cab heads where you drag). Hold DRIFT in turns. Tap EXIT to get out.
-- **Desktop:** WASD or arrow keys; Space to drift; E to exit or enter.
+In dev only, `?debug` or tapping the cash counter 3 times shows the fps and objective-timing overlay. Production builds have no debug overlay or dev handles.
 
-**Menus and debug**
-- The pause button (under the cash) opens the menu: sound, reset progress, resume.
-- Add `?debug` to the URL, or tap the cash counter 3 times quickly, to show the fps and objective-timing overlay.
+## Measured timings
 
-## First shift: intro + 10 objectives
+`npm run playthrough` (with `npm run dev` running) plays a fresh save end to end with a touch-style autopilot that only uses the stick, DRIFT, EXIT and upgrade buttons. Medians of 6 runs; `PROFILE=casual` is a slower, wobblier thumb.
 
-The intro opens on a title card while the camera glides down over the town (~2 s), then an animated drag hint appears. You walk to the cab, parked at the taxi stand beside your cottage, and hop in. The intro ends when the first passenger (at the Café) is on screen. Returning players skip it.
-
-**The town:** every stop is a named building with a roadside stop and a readable sign. In town: Café, Bakery, Hospital, Library, School, Station, Post Office and Market. In the countryside, on the ring road: Farm (with pigs), Orchard, Mill and Chapel. The edge badge and the drop-off banner name the destination.
-
-Then come ten objectives, one at a time, that teach the loop:
-1. First fares
-2. Tips ($10)
-3. Drift boosts
-4. Tipped streak
-5. First upgrade, then take a patient to the Hospital
-6. Park by the Bakery and feed the ducks
-7. Countryside and back
-8. Stylish tips
-9. Earn $150
-10. Second upgrade, a parcel customer at the Post Office, then "Shift complete!"
-
-During ride objectives the card adds a hint that follows the cab ("Pick up the passenger at the Market" / "Drop them at the Hospital"). Progress is saved and restored.
-
-### Measured timings
-
-`npm run playthrough` runs (with `npm run dev` in another terminal) play a fresh save end to end. A touch-style autopilot uses only the stick, DRIFT, EXIT and the upgrade buttons, and the game is stepped at a fixed 1/60 s. Use `PROFILE=casual` for a slower, wobblier new-player thumb, and `URL=…` for another port.
-
-Medians of 6 runs per profile (efficient: cosy polish pass; casual: re-run after the look fixes):
-
-| | Efficient | Casual |
+| | Casual | Efficient |
 |---|---|---|
-| First input | 2.5 s | 3.8 s |
-| Intro | 5.6 s | 8.2 s |
-| Objectives 1–10 | 33–67 s each | 31–72 s each |
-| Total shift | 9:01 | 10:05 |
+| First input | 3.8 s | 2.5 s |
+| Intro (load → first passenger in view) | 8.2 s | 5.6 s |
+| 1. First fares (2) | 52 s | 43 s |
+| 2. Earn $10 in tips | 71 s | 54 s |
+| 3. 4 drift boosts | 52 s | 60 s |
+| 4. 2 tipped rides in a row | 62 s | 55 s |
+| 5. First upgrade + Hospital + 1 fare | 62 s | 56 s |
+| 6. Bakery → feed the ducks → back | 31 s | 33 s |
+| 7. Countryside & back | 54 s | 49 s |
+| 8. 2 Stylish! tips | 64 s | 60 s |
+| 9. Earn $150 | 72 s | 67 s |
+| 10. Second upgrade + Post Office parcel + 1 fare | 67 s | 54 s |
+| **Total shift** | **10:05** | **9:01** |
 
-Per-objective ranges, tuning history and caveats are in [AI_WORKFLOW.md](AI_WORKFLOW.md#look-fixes).
+Casual is the latest run (after the look pass); efficient is from the final tuning pass. Ranges and tuning history: [AI_WORKFLOW.md](AI_WORKFLOW.md#look-fixes).
 
-**Credits:** UI font is [Fredoka](https://github.com/hafontia/Fredoka-One) (SIL Open Font License 1.1), self-hosted via `@fontsource-variable/fredoka`. Icons are a custom SVG set (`src/ui/Icons.ts`). All 3D models are generated by the Python scripts in `art/scripts/`.
+## Tech overview
+
+- **Vite + strict TypeScript + Three.js**, no physics engine: deterministic custom arcade math for driving, drift, collisions and camera spring.
+- **Structure:** `src/core/` (loop, input, assets, audio), `src/entities/` (taxi, player, town), `src/game/` (rides, fares, upgrades, objectives), `src/ui/` (HUD, menus).
+- **Art:** low-poly `.glb` models generated by Blender Python scripts in `art/scripts/`. Audio is synthesised with WebAudio (no audio files).
+- **Save:** progress in `localStorage`. **Deploy:** GitHub Actions tests, builds and publishes `dist/` to Pages on every push to `main`.
+- AI pipeline and per-milestone decisions: [AI_WORKFLOW.md](AI_WORKFLOW.md).
+
+## Known limitations
+
+- Timings come from a scripted autopilot; real first-time players on real phones are not measured yet (planned M6).
+- 60 FPS is verified on desktop and in mobile emulation, not yet on a range of real phones.
+- On iPhone the hardware silent switch mutes WebAudio.
+- One save slot; clearing site data resets progress (or use Pause → Reset).
+- The JS bundle is ~800 KB (~220 KB gzip), mostly Three.js.
+
+**Credits:** UI font [Fredoka](https://github.com/hafontia/Fredoka-One) (SIL OFL 1.1), self-hosted via `@fontsource-variable/fredoka`. Icons are a custom SVG set (`src/ui/Icons.ts`).

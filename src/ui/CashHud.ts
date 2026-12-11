@@ -8,7 +8,7 @@ import { icon } from './Icons';
 /**
  * Cash counter that ticks toward Economy.cash (up on earnings, down on spending) with
  * floating fare / tip pops, coins flying into the counter and a ride breakdown banner.
- * Hidden debug toggle: tap the counter three times quickly.
+ * Hidden debug toggle (dev builds only): tap the counter three times quickly.
  */
 export class CashHud {
   private readonly pill = document.createElement('div');
