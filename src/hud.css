@@ -201,3 +201,5 @@
 .speedo.boost .sp-label b { color: #ffd84a; }
 /* The intro's bottom hint line takes that strip; the gauge waits until it fades (~3 s). */
 .intro-line.show ~ .speedo { opacity: 0; transform: scale(0.7); }
+.m-btn:disabled { opacity: 0.45; cursor: default; }
+.pause-btn .ic { width: 22px; height: 22px; }

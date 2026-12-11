@@ -80,6 +80,7 @@ export class Shift {
 
   static restart(loop: CoreLoop): void {
     loop.economy.reset();
+    sfx.resetSettings(); // a fresh start has sound and music on
     location.reload();
   }
 

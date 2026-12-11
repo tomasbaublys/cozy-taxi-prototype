@@ -12,6 +12,9 @@ type Listener = (name: SfxName, volume: number) => void;
 const audioCtor = (): typeof AudioContext | undefined =>
   window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
 
+const MUTE_KEY = 'cozy-taxi.muted';
+const MUSIC_KEY = 'cozy-taxi.music';
+
 class Sfx {
   private ctx: AudioContext | null = null;
   private noiseBuf: AudioBuffer | null = null;
@@ -21,6 +24,30 @@ class Sfx {
   private squeal: GainNode | null = null;
   private readonly listeners: Listener[] = [];
   muted = false;
+  /** Background music on/off (separate from `muted`, which silences everything). */
+  musicOn = true;
+
+  /** Sound and music settings from the last session; both default to on. */
+  loadSettings(): void {
+    try {
+      this.muted = localStorage.getItem(MUTE_KEY) === '1';
+      this.musicOn = localStorage.getItem(MUSIC_KEY) !== '0';
+    } catch { /* storage blocked: keep the defaults */ }
+  }
+
+  saveSettings(): void {
+    try {
+      localStorage.setItem(MUTE_KEY, this.muted ? '1' : '0');
+      localStorage.setItem(MUSIC_KEY, this.musicOn ? '1' : '0');
+    } catch { /* non-fatal */ }
+  }
+
+  /** Starting from scratch: sound and music back on. */
+  resetSettings(): void {
+    this.muted = false;
+    this.musicOn = true;
+    this.saveSettings();
+  }
 
   /** The audio context once it is running (music schedules on it), else null. */
   get context(): AudioContext | null { return this.ctx?.state === 'running' ? this.ctx : null; }

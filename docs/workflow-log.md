@@ -803,3 +803,13 @@ Fresh save, boarded cab parked just south of the Café stop.
   - Live in Chrome: level 1.3 during the intro and 0.45 after it.
   - A full playthrough finished (8:48) with no errors.
   - `npm test` passes 33/33.
+
+## Settings gear and music toggle
+- **Settings button:** the ⏸ button is now a gear, and its panel is called "Settings". It still pauses the game and has Resume, Sound and Reset progress.
+- **Music: on/off:** a new toggle, saved as `cozy-taxi.music`. "Sound: off" still silences everything; the Music button is greyed out then.
+- **Fresh start:** Reset progress and Replay switch Sound and Music back on (`sfx.resetSettings()`). A first visit already defaults to both on. Music begins on the first tap, because browsers block audio before a gesture.
+- **Bug found while testing:** the game loop skipped the music update while paused, so the music stopped in the menu and the toggle only applied after Resume. Music now updates while paused too.
+- **Verification:**
+  - Chrome at 390×844: an old session with both muted → Reset → tap gives sound on, music on, level 1.3.
+  - Music off in Settings sets the level to 0 at once.
+  - Screenshots of the gear and the panel. No errors.

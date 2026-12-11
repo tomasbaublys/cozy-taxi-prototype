@@ -75,9 +75,9 @@ Claude Code wrote the code one milestone at a time, under the rules in [CLAUDE.m
 | Walk / drive | Drag anywhere | WASD / arrow keys |
 | Drift | Hold **DRIFT** | Space |
 | Get in / out | Wait by the door / tap **EXIT** | E |
-| Pause | ⏸ under the cash (sound, reset, resume) | same |
+| Settings | ⚙ gear under the cash: sound, music, reset, resume (pauses the game) | same |
 
-Sound also plays with the iPhone silent switch on (iOS 17+). If the browser blocks sound, a "Tap for sound" pill appears by the pause button.
+Sound also plays with the iPhone silent switch on (iOS 17+). If the browser blocks sound, a "Tap for sound" pill appears by the settings button.
 
 ## Run locally
 

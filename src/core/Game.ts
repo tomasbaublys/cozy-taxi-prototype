@@ -155,6 +155,7 @@ export class Game {
     if (this.pause.open || this.shift.paused) {
       // Paused: world frozen (objective timers too), engine hushed, still drawn behind the menu.
       sfx.loops(0, 48, 0);
+      this.updateMusic(); // keeps playing behind the menu; toggles apply at once
       this.renderer.render(this.scene, this.cameraRig.camera);
       return;
     }
@@ -203,11 +204,15 @@ export class Game {
     this.loop.render(dt, this.cameraRig.camera, this.viewW, this.viewH, driving, focus.position);
     this.speedo.update(dt, driving, Math.abs(this.taxi.forwardSpeed), this.taxi.topSpeed, this.taxi.boosting);
     this.soundHint.update(dt);
-    this.music.update(sfx.context, sfx.muted, this.shift.introActive);
+    this.updateMusic();
     this.shift.render(dt, this.cameraRig.camera);
     this.hud.update(dt, focus.speed, this.taxi.driftAmount, this.input.state.source, this.playerState.mode, this.shift.debugText);
     this.renderer.render(this.scene, this.cameraRig.camera);
   };
+
+  private updateMusic(): void {
+    this.music.update(sfx.context, sfx.muted || !sfx.musicOn, this.shift.introActive);
+  }
 
   private updateEffects(dt: number): void {
     const taxi = this.taxi;
