@@ -813,3 +813,10 @@ Fresh save, boarded cab parked just south of the Café stop.
   - Chrome at 390×844: an old session with both muted → Reset → tap gives sound on, music on, level 1.3.
   - Music off in Settings sets the level to 0 at once.
   - Screenshots of the gear and the panel. No errors.
+
+## README screenshots
+- **Three new shots** of the current build, taken in Chrome at 390×844 @3× and saved at 780×1688 in `docs/screenshots/`:
+  - the intro title over the town;
+  - finding a passenger at the Market, with the pickup ring filling (second ride, so no intro text);
+  - driving through the town square, with the route arrow, the "Mill · 75 m" badge, the 44 km/h gauge and the settings gear.
+- They replace the two older `docs/look` images in the README, which predate the gauge and the gear.

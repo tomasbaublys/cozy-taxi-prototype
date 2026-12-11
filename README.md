@@ -5,9 +5,11 @@ A cosy low-poly taxi game for the phone: walk to your cab, pick up passengers ar
 **▶ Play: https://tomasbaublys.github.io/cozy-taxi-prototype/ — best on a phone, portrait**
 
 <p>
-  <img src="docs/look/after-phone-start.jpg" width="260" alt="Intro: title card over the town, player beside the parked cab" />
-  <img src="docs/look/after-phone-square.jpg" width="260" alt="Driving through the cobbled town square" />
+  <img src="docs/screenshots/01-intro.jpg" width="250" alt="Intro: title card over the town, player beside the parked cab" />
+  <img src="docs/screenshots/02-pickup.jpg" width="250" alt="Picking up a passenger at the Market: the pickup ring fills while the cab waits" />
+  <img src="docs/screenshots/03-driving.jpg" width="250" alt="Driving through the town square: route arrow, destination badge with distance and the speed gauge" />
 </p>
+<p><sub>Intro · finding a passenger · driving to the drop-off</sub></p>
 
 ## Brief → implementation
 
@@ -18,7 +20,7 @@ A cosy low-poly taxi game for the phone: walk to your cab, pick up passengers ar
 | Arcade feel: easy to pick up, fun to master | Point-to-steer driving with assisted stops; drifts that end in a speed boost; Engine and Tires upgrades that raise top speed and grip. | ✅ |
 | 5–10 objectives of 30–90 s that teach the loop | 10 sequenced objectives, one card at a time, saved between sessions. Casual medians 32–75 s each ([table below](#intro--objectives)). | ✅ |
 | Intro: first input ≤ 15 s, intro ≤ 60 s | First input at 2–4 s; intro (load → first passenger on screen) 5–8 s. | ✅ |
-| Casual, cosy design | Warm palette, rounded Fredoka UI, gardens, ponds, hens and ducks, drizzle and drifting leaves; no fail states. | ✅ |
+| Casual, cosy design | Warm palette, rounded Fredoka UI, a gentle music loop, gardens, ponds, hens and ducks, drizzle and drifting leaves; no fail states. | ✅ |
 | Intuitive, touch-first controls | Drag anywhere to walk or drive; two buttons (DRIFT, EXIT); stopping at pickups, drop-offs and the garage is assisted. | ✅ |
 | Mobile portrait, web | 9:16 layout first, also plays on desktop; static Vite build on GitHub Pages. | ✅ |
 | Tools: Claude Code + Blender MCP | All code, tests and commits by Claude Code; all models built from Python scripts through Blender MCP. See [AI_WORKFLOW.md](AI_WORKFLOW.md). | ✅ |
@@ -77,7 +79,7 @@ Claude Code wrote the code one milestone at a time, under the rules in [CLAUDE.m
 | Get in / out | Wait by the door / tap **EXIT** | E |
 | Settings | ⚙ gear under the cash: sound, music, reset, resume (pauses the game) | same |
 
-Sound also plays with the iPhone silent switch on (iOS 17+). If the browser blocks sound, a "Tap for sound" pill appears by the settings button.
+Sound and music start on the first tap and also play with the iPhone silent switch on, in Safari and Chrome. Music can be turned off on its own in Settings, and a fresh start turns sound and music back on. If the browser blocks sound, a "Tap for sound" pill appears by the settings button.
 
 ## Run locally
 

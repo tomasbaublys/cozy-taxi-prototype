@@ -20,7 +20,7 @@ How Cozy Taxi was built with AI tools: one milestone at a time, each one measure
 - **M3a / M3b:** passengers, pickup and drop-off, route arrow, fares; then tips, garage and three upgrades.
 - **M4:** Blender MCP models, a cosy drive-through town, then nine feel and fix passes (M4.1–M4.9).
 - **M5:** intro hook, 10 measured objectives with save, pause menu, shift-complete screen.
-- **M6:** real-phone test, GitHub Pages deploy, iPhone audio fix, intro music, speedometer, final docs.
+- **M6:** real-phone test, GitHub Pages deploy, iPhone audio fix, intro music, settings gear with music toggle, speedometer, final docs.
 
 ## Key decisions
 
@@ -47,10 +47,14 @@ How Cozy Taxi was built with AI tools: one milestone at a time, each one measure
 - Road meshes hid half of the Café pickup ring. One decal layering scheme fixed it.
 - Blender MCP previews caught dark faces on the hood after a bevel, and palette cells exporting black.
 
+**Real-phone test (iPhone 17 Pro)**
+- There was no sound at all. iOS mutes Web Audio on silent, and Chrome on iOS has no `audioSession`. Fix: the `playback` audio session, plus a silent looping `<audio>` element started from the first tap. Confirmed on the phone.
+- A tap that ended a drag was not trusted to unlock audio. Now any finished tap or drag unlocks it.
+
 ## Results
 
 - **Live:** https://tomasbaublys.github.io/cozy-taxi-prototype/ (deployed by GitHub Actions after tests pass).
-- **Real phone:** iPhone 17 Pro in Chrome and Safari. Smooth, responsive, full shift played with no stuck states.
+- **Real phone:** iPhone 17 Pro in Chrome and Safari. Smooth, responsive, full shift played with no stuck states; sound and music confirmed after the audio fix.
 - **Timings** (scripted playthrough, medians of 6 runs; per-objective table in the [README](README.md#intro--objectives)):
 
 | | Casual | Efficient |
