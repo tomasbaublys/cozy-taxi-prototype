@@ -22,6 +22,9 @@ class Sfx {
   private readonly listeners: Listener[] = [];
   muted = false;
 
+  /** The audio context once it is running (music schedules on it), else null. */
+  get context(): AudioContext | null { return this.ctx?.state === 'running' ? this.ctx : null; }
+
   /** A user gesture has happened (so audio is allowed to start). */
   private gestured = false;
   private gestureAt = 0;

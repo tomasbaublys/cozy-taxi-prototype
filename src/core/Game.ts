@@ -19,6 +19,7 @@ import { WorldFx } from '../game/WorldFx';
 import { ActionButtons } from '../ui/ActionButtons';
 import { DebugHud } from '../ui/DebugHud';
 import { SoundHint } from '../ui/SoundHint';
+import { Music } from './Music';
 import { Speedometer } from '../ui/Speedometer';
 import { EnterRing } from '../ui/EnterRing';
 import { Joystick } from '../ui/Joystick';
@@ -60,6 +61,7 @@ export class Game {
   private readonly pause: PauseMenu;
   private readonly speedo: Speedometer;
   private readonly soundHint: SoundHint;
+  private readonly music = new Music();
 
   constructor(private readonly container: HTMLElement) {
     this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
@@ -201,6 +203,7 @@ export class Game {
     this.loop.render(dt, this.cameraRig.camera, this.viewW, this.viewH, driving, focus.position);
     this.speedo.update(dt, driving, Math.abs(this.taxi.forwardSpeed), this.taxi.topSpeed, this.taxi.boosting);
     this.soundHint.update(dt);
+    this.music.update(sfx.context, sfx.muted, this.shift.introActive);
     this.shift.render(dt, this.cameraRig.camera);
     this.hud.update(dt, focus.speed, this.taxi.driftAmount, this.input.state.source, this.playerState.mode, this.shift.debugText);
     this.renderer.render(this.scene, this.cameraRig.camera);

@@ -792,3 +792,14 @@ Fresh save, boarded cab parked just south of the Café stop.
   - Unlock calls made from tap or click events no longer require `navigator.userActivation.isActive`, which iOS may report as false after a drag.
 - **Check:** turning Sound back on in the pause menu plays a chime.
 - **Verification:** WebKit with iPhone emulation: after one tap the context is `running`, the session type is `playback` and the silent loop is playing; mute/unmute ran with no errors. `npm test` passes 33/33 and the build passes. Still to confirm on a real iPhone.
+- **Confirmed on the iPhone:** sound works.
+
+## Intro music
+- **`Music.ts`:** a cosy loop synthesised with Web Audio, with no files. A plucked triangle melody, a soft bass on beats 1 and 3, chord strums on 2 and 4 and an off-beat shaker play over C – Am – F – G. It runs at 96 BPM, 8 bars ≈ 20 s.
+- **Scheduling:** notes are scheduled 0.4 s ahead from the frame loop, so nothing runs while the tab is hidden. After a stall it skips ahead rather than playing a burst of notes.
+- **Levels:** 1.3 during the intro, then it eases (time constant 0.8 s) to 0.45 under the game sounds. It follows the pause-menu Sound toggle.
+- **Verification:**
+  - An offline render of one loop peaks at 0.22, so there's no clipping.
+  - Live in Chrome: level 1.3 during the intro and 0.45 after it.
+  - A full playthrough finished (8:48) with no errors.
+  - `npm test` passes 33/33.

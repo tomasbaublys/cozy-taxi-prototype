@@ -20,7 +20,7 @@ How Cozy Taxi was built with AI tools: one milestone at a time, each one measure
 - **M3a / M3b:** passengers, pickup and drop-off, route arrow, fares; then tips, garage and three upgrades.
 - **M4:** Blender MCP models, a cosy drive-through town, then nine feel and fix passes (M4.1–M4.9).
 - **M5:** intro hook, 10 measured objectives with save, pause menu, shift-complete screen.
-- **M6:** real-phone test, GitHub Pages deploy, mobile audio unlock, speedometer, final docs.
+- **M6:** real-phone test, GitHub Pages deploy, iPhone audio fix, intro music, speedometer, final docs.
 
 ## Key decisions
 
